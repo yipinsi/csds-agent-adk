@@ -1,0 +1,86 @@
+name: Tag, Build and Release package on Merge to Main
+permissions:
+ contents: write
+on:
+  push:
+    branches:
+        - main  # Adjust the branch name as needed
+
+jobs:
+  get-python-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      max_version: ${{ steps.get-versions.outputs.max_version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Get versions
+        id: get-versions
+        run: |
+          echo "max_version=$(tail -n 1 .python-versions)" >> $GITHUB_OUTPUT
+
+  tag-release:
+    runs-on: ubuntu-latest
+    needs: [get-python-versions]
+    outputs:
+        version: ${{ steps.get_version.outputs.version }}
+    steps:
+        - name: Checkout
+          uses: actions/checkout@v4
+
+        - name: Setup Python with Poetry
+          uses: ./.github/actions/setup-python-poetry
+          with:
+            python-version: ${{ needs.get-python-versions.outputs.max_version }}
+
+        - name: Configure Git
+          run: |
+            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+            git config --global user.name "github-actions[bot]"
+
+        - name: Get Version
+          id: get_version
+          run: |
+            VERSION=$(poetry version | cut -d' ' -f2)
+            echo "VERSION=$VERSION" >> $GITHUB_ENV
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+        - name: Check if tag already exists
+          id: check_tag
+          run: |
+            git fetch --tags  # Ensure we have the latest tags from the remote
+            if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
+              echo "::error::Tag v${VERSION} already exists on GitHub. Please bump the version in pyproject.toml."
+              exit 1
+            fi
+
+        - name: Create and push new tag
+          if: success()
+          run: |
+            git tag -a "v${VERSION}" -m "Automated release version v${VERSION}"
+            git push origin "v${VERSION}"
+
+  build-and-release:
+    runs-on: ubuntu-latest
+    needs: [get-python-versions, tag-release]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python with Poetry
+        uses: ./.github/actions/setup-python-poetry
+        with:
+          python-version: ${{ needs.get-python-versions.outputs.max_version }}
+
+      - name: Build Package
+        run: poetry build
+
+      - name: Create GitHub Release
+        uses: ./.github/actions/release
+        with:
+          files: 'dist/*'
+          tag_name: ${{ needs.tag-release.outputs.version }}
+          name: 'Release v${{ needs.tag-release.outputs.version }}'
+          body: 'Release v${{ needs.tag-release.outputs.version }}'
+          github_token: ${{ secrets.GITHUB_TOKEN }}
