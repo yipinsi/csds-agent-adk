@@ -1,29 +1,12 @@
-# Python Project Template
-
+# Customer Solutions Data Science Resolutions Agent
 [![](https://img.shields.io/badge/Python-3.10|3.11|3.12-blue)](https://www.python.org)
 [![Poetry](https://img.shields.io/endpoint?url=https://python-poetry.org/badge/v0.json)](https://python-poetry.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Pyright](https://img.shields.io/badge/Pyright-enabled-brightgreen)](https://github.com/microsoft/pyright)
 
-A repository template for creating Python packages. It incorporates best practices for project structure, dependency management, testing, and CI/CD, enabling developers to quickly set up and maintain high-quality Python projects.
 
-## Table of Contents
-1. [Features](#features)
-2. [How to use](#how-to-use)
-3. [Using Poetry](#using-poetry)
-   - [Managing Dependencies](#managing-dependencies)
-   - [Updating Package Version](#updating-package-version)
-5. [CI/CD Workflows](#ci-cd-workflows)
+## How to contribute
 
-## Features
-- [Poetry](https://python-poetry.org) for Python package management and environment handling.
-- [Pre-commit hooks](https://pre-commit.com) to enforce consistent code style, including:
-    - [Ruff](https://docs.astral.sh/ruff/) for linting and formatting,
-    - [Pyright](https://github.com/microsoft/pyright) for static type checking.
-- [Pytest](https://docs.pytest.org/en/stable/) for running code tests.
-- **GitHub Actions** for CI/CD, including automated tests, lint checks, and release tagging.
-
-## How to use
 1. Create a new branch
     ```
     git checkout -b <branch-name> # replace
@@ -122,3 +105,19 @@ File: `.github/workflows/release-and-tag.yml`. You will need to open and approve
 - **Tagging & Releasing:** Automatically tags a new version based on `pyproject.toml`.
 - **Builds the Package:** Uses Poetry to create distribution files.
 - **Creates a GitHub Release:** Uploads the built package to GitHub releases.
+
+
+## How to run ADK Agent
+1. Go to `resolutions_agent` directory
+```
+cd resolutions_agent
+```
+
+2. Run
+```
+poetry run adk web
+```
+
+## How to update the RAG engine
+In the `construct_kb` you can update the `.json` file and then run
+`poetry run python main.py`
