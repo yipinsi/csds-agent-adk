@@ -1,7 +1,6 @@
 """Tools for the resolutions agent."""
 
 import os
-from typing import Any
 
 from vertexai import rag
 from vertexai.generative_models import GenerativeModel
@@ -15,7 +14,7 @@ summary_model = GenerativeModel(
 
 def get_intent_resolution_instructions(
     intent: str, customer_motivation: str
-) -> Any:
+) -> str:
     """Classifies the user intent based on the provided information.
 
     Args:
@@ -66,16 +65,14 @@ def get_intent_resolution_instructions(
 
             response = extract_and_concatenate_rag_content(response)
 
-            prompt = f"""Given the following intent, customer motivation, and
-            resolution goals,
+            prompt = f"""Given the following intent and customer motivation,
             {text}
             and the following step-by-step instructions retrieved from the
             RAG engine,
             {response}
-            Please summarizer the likely step-by-step instructions an agent
-            would need to follow to relove the given intent, customer
-              motivation, and resolution goals
-
+            Please summarize the likely step-by-step instructions an agent
+            would need to follow to resolve the given intent and customer
+            motivation.
             """
 
             response = summary_model.generate_content(prompt)
@@ -86,4 +83,4 @@ def get_intent_resolution_instructions(
 
     print(f'RESPONSE: {response}')
     print('Returning response...\n\n\n\n\n\n\n\n\n')
-    return response
+    return response  # type: ignore
