@@ -1,6 +1,12 @@
 """Tools for the resolutions agent."""
 
+# ruff: noqa: E501
+
+import json
 import os
+import random
+import uuid
+from datetime import datetime, timedelta
 
 from vertexai import rag
 from vertexai.generative_models import GenerativeModel
@@ -84,3 +90,271 @@ def get_intent_resolution_instructions(
     print(f'RESPONSE: {response}')
     print('Returning response...\n\n\n\n\n\n\n\n\n')
     return response  # type: ignore
+
+
+ORDER_CACHE = {}
+
+PRODUCTS = {
+    'DRILL': {
+        'name': 'DeWalt 20V MAX Cordless Drill/Driver Kit',
+        'price': '$149.99',
+        'sku': 'DCD778C2',
+        'category': 'Power Tools',
+    },
+    'DOOR': {
+        'name': '36 in. x 80 in. Craftsman 6-Lite Prefinished Mahogany Front Door',
+        'price': '$499.99',
+        'sku': 'HDPFD6MH36',
+        'category': 'Doors & Windows',
+    },
+    'PLANT': {
+        'name': '10 in. Monstera Deliciosa Indoor Plant in Decorative Planter',
+        'price': '$49.99',
+        'sku': 'MONSPLNT10',
+        'category': 'Garden Center',
+    },
+    'SAW': {
+        'name': 'RYOBI 10 in. 15 Amp Table Saw',
+        'price': '$299.99',
+        'sku': 'RTS12',
+        'category': 'Power Tools',
+    },
+    'LIGHT': {
+        'name': 'Hampton Bay 52 in. LED Indoor Brushed Nickel Ceiling Fan with Light',
+        'price': '$129.99',
+        'sku': 'CF52BN',
+        'category': 'Lighting',
+    },
+}
+
+# Create a persistent store for order details
+ORDER_CACHE = {}
+
+# ==== TOOLS ====
+
+
+def check_order_status(order_id: str) -> str:
+    """Check the current status of an order including remorse period information.
+
+    Args:
+        order_id: The order ID to check
+
+    Returns:
+        Order status information in JSON format
+    """
+    print(f'TOOL USED: check_order_status for {order_id}')
+    now = datetime.now()
+
+    if order_id not in ORDER_CACHE:
+        # First time seeing this order ID, generate and store data
+        # Select a random product
+        product_key = random.choice(list(PRODUCTS.keys()))
+        product = PRODUCTS[product_key]
+
+        # Status based on order prefix
+        if order_id.startswith('WN'):
+            # Processing randomization
+            minutes_ago = random.randint(0, 60)
+            order_timestamp = now - timedelta(minutes=minutes_ago)
+            status = 'PROCESSING'
+            delivery_date = now + timedelta(days=5)
+            payment_method = 'Credit Card'
+            amount = product['price']
+        elif order_id.startswith('WG'):
+            # Shipped orders from 1-3 days ago
+            days_ago = random.randint(1, 3)
+            order_timestamp = now - timedelta(days=days_ago)
+            status = 'SHIPPED'
+            delivery_date = now + timedelta(days=2)
+            payment_method = 'Debit Card'
+            amount = product['price']
+        else:
+            # Delivered orders from 4-10 days ago
+            days_ago = random.randint(4, 10)
+            order_timestamp = now - timedelta(days=days_ago)
+            status = 'DELIVERED'
+            delivery_date = now - timedelta(days=1)
+            payment_method = 'PayPal'
+            amount = product['price']
+
+        # Store data in cache
+        ORDER_CACHE[order_id] = {
+            'order_timestamp': order_timestamp,
+            'status': status,
+            'delivery_date': delivery_date,
+            'payment_method': payment_method,
+            'amount': amount,
+            'product': product,
+        }
+
+    # Use cached data for consistency
+    cached_order = ORDER_CACHE[order_id]
+    order_timestamp = cached_order['order_timestamp']
+
+    # Calculate remorse using cache
+    remorse_end_time = order_timestamp + timedelta(minutes=45)
+    in_remorse_period = now < remorse_end_time
+    remorse_minutes_left = max(
+        0, int((remorse_end_time - now).total_seconds() / 60)
+    )
+
+    response = {
+        'order_id': order_id,
+        'order_timestamp': order_timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+        'status': cached_order['status'],
+        'payment_method': cached_order['payment_method'],
+        'total_amount': cached_order['amount'],
+        'product': cached_order['product'],
+        'estimated_delivery': cached_order['delivery_date'].strftime(
+            '%Y-%m-%d'
+        )
+        if cached_order['status'] != 'DELIVERED'
+        else None,
+        'delivery_date': cached_order['delivery_date'].strftime('%Y-%m-%d')
+        if cached_order['status'] == 'DELIVERED'
+        else None,
+        'remorse_period': {
+            'in_remorse_period': in_remorse_period,
+            'minutes_left': remorse_minutes_left,
+            'can_self_cancel': in_remorse_period,
+        },
+        'can_cancel': in_remorse_period,
+        'can_return': cached_order['status'] in ['SHIPPED', 'DELIVERED'],
+    }
+
+    return json.dumps(response, indent=2)
+
+
+def cancel_order(order_id: str) -> str:
+    """Cancel an order if it's still in processing status.
+
+    Args:
+        order_id: The order ID to cancel
+
+    Returns:
+        Cancellation status in JSON format
+    """
+    print(f'TOOL USED: cancel_order for {order_id}')
+
+    # First check order status
+    status_info = json.loads(check_order_status(order_id))
+
+    # Determine if order can be cancelled based on status and remorse period
+    success = status_info['can_cancel']
+    easy_cancel = status_info.get('remorse_period', {}).get(
+        'in_remorse_period', False
+    )
+
+    if success:
+        cancellation_id = f'CAN-{uuid.uuid4().hex[:8].upper()}'
+        refund_id = f'REF-{uuid.uuid4().hex[:8].upper()}'
+        refund_status = 'PROCESSING'
+        refund_amount = status_info['total_amount']
+        estimated_refund_date = (datetime.now() + timedelta(days=3)).strftime(
+            '%Y-%m-%d'
+        )
+        payment_method = status_info['payment_method']
+
+        if easy_cancel:
+            message = f"Your order for {status_info['product']['name']} has been instantly cancelled as it's within the 45-minute remorse period. Your refund of {refund_amount} is being processed."
+            refund_speed = '1-2 business days'
+        else:
+            message = f'Your order for {status_info["product"]["name"]} has been cancelled. Your refund of {refund_amount} is being processed.'
+            refund_speed = '3-5 business days'
+
+        # Update cache to reflect cancelled status
+        if order_id in ORDER_CACHE:
+            ORDER_CACHE[order_id]['status'] = 'CANCELLED'
+    else:
+        cancellation_id = None
+        refund_id = None
+        refund_status = None
+        refund_amount = None
+        estimated_refund_date = None
+        payment_method = None
+        refund_speed = None
+        message = f'Unable to cancel this order for {status_info["product"]["name"]} - it may already be shipped or delivered, or outside the remorse period'
+
+    response = {
+        'success': success,
+        'order_id': order_id,
+        'product': status_info['product'],
+        'status': 'CANCELLED' if success else 'CANCELLATION_FAILED',
+        'cancellation_id': cancellation_id,
+        'refund_id': refund_id,
+        'refund_status': refund_status,
+        'refund_amount': refund_amount,
+        'payment_method': payment_method,
+        'estimated_refund_date': estimated_refund_date,
+        'refund_speed': refund_speed,
+        'in_remorse_period': easy_cancel,
+        'message': message,
+    }
+
+    return json.dumps(response, indent=2)
+
+
+def initiate_return(order_id: str, reason: str) -> str:
+    """Initiate a return for a shipped or delivered order.
+
+    Args:
+        order_id: The order ID
+        reason: Reason for the return (e.g., "damaged", "not needed")
+
+    Returns:
+        Return request information in JSON format
+    """
+    print(f'TOOL USED: initiate_return for order {order_id}, reason: {reason}')
+
+    # First check the order status
+    status_info = json.loads(check_order_status(order_id))
+
+    # Check if order can be returned (WG or other orders, not WN or must be outside remorse period)
+    success = status_info['status'] in ['SHIPPED', 'DELIVERED']
+
+    if success:
+        return_id = f'RET-{uuid.uuid4().hex[:8].upper()}'
+        refund_id = f'REF-{uuid.uuid4().hex[:8].upper()}'
+
+        product_name = status_info['product']['name']
+        refund_amount = status_info['total_amount']
+
+        if status_info['status'] == 'SHIPPED':
+            status = 'RETURN_INITIATED_FOR_SHIPPED_ITEM'
+            next_steps = f"Please keep the {product_name} when it arrives and use the return label we'll email you."
+        else:
+            status = 'RETURN_INITIATED_FOR_DELIVERED_ITEM'
+            next_steps = f"Please use the return label we'll email you to send the {product_name} back."
+
+        message = (
+            f'Return initiated successfully for {product_name}. {next_steps}'
+        )
+
+        # Update cache to reflect return status
+        if order_id in ORDER_CACHE:
+            ORDER_CACHE[order_id]['status'] = 'RETURN_INITIATED'
+    else:
+        return_id = None
+        refund_id = None
+        status = 'RETURN_FAILED'
+        refund_amount = None
+        message = f'Unable to process return for {status_info["product"]["name"]} - the order is still being processed. Please try cancelling instead.'
+
+    response = {
+        'success': success,
+        'order_id': order_id,
+        'product': status_info['product'],
+        'return_id': return_id,
+        'refund_id': refund_id if success else None,
+        'status': status,
+        'reason': reason,
+        'refund_amount': refund_amount,
+        'estimated_refund_date': (datetime.now() + timedelta(days=7)).strftime(
+            '%Y-%m-%d'
+        )
+        if success
+        else None,
+        'message': message,
+    }
+
+    return json.dumps(response, indent=2)
