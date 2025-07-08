@@ -108,12 +108,21 @@ File: `.github/workflows/release-and-tag.yml`. You will need to open and approve
 
 
 ## How to run ADK Agent
-1. Go to `resolutions_agent` directory
+1. Populate an `.env` file
+```bash
+GOOGLE_GENAI_USE_VERTEXAI=True
+GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_HERE
+GOOGLE_CLOUD_LOCATION="us-central1"
+RAG_CORPUS="projects/hd-contactctr-dev/locations/us-central1/ragCorpora/5764607523034234880"
+GOOGLE_CLOUD_LLM_NAME = 'gemini-2.5-flash'
+```
+
+2. Go to `resolutions_agent` directory
 ```
 cd resolutions_agent
 ```
 
-2. Run
+3. Run
 ```
 poetry run adk web
 ```

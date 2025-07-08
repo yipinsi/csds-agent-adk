@@ -18,7 +18,10 @@ def add_instructions_callback(
 ) -> None:
     """Callback to handle the response from the tool."""
     tool_context.state['instructions'] = tool_response
-
+    if 'instructions_filled' not in tool_context.state:
+        # Initialize instructions_filled to False if not already set
+        # This ensures the state is ready for the agent's run
+        tool_context.state['instructions_filled'] = False
 
 def check_if_agent_should_run(
     callback_context: CallbackContext,
