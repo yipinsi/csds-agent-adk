@@ -2,7 +2,7 @@
 
 import os
 
-from google.adk.agents import Agent
+from google.adk.agents import LlmAgent
 from tools.tools import cancel_order, check_order_status, initiate_return
 
 from utils import read_instructions_from_file
@@ -11,7 +11,7 @@ description = """A customer service agent for The Home Depot, focused on order
 cancellations and returns."""
 
 
-order_resolver = Agent(
+order_resolver = LlmAgent(
     name='customer_service_agent',
     model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', ''),
     description=description,
