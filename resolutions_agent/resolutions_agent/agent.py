@@ -7,6 +7,8 @@ from tools.tools import get_intent_resolution_instructions
 
 from utils import read_instructions_from_file
 
+from .callbacks import add_instructions_callback, check_if_agent_should_run
+
 description = """Agent to retrieve instructions to handle user requests.
 Handles user intent classification and retrieves relevant step-by-step
 instructions to solve users problem based on the user's classified intent."""
@@ -19,5 +21,6 @@ resolutions_agent = LlmAgent(
         './resolutions_agent/instructions.md'
     ),
     tools=[get_intent_resolution_instructions],
-    output_key='instructions',
+    before_agent_callback=check_if_agent_should_run,
+    after_tool_callback=add_instructions_callback,
 )
