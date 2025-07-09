@@ -17,6 +17,8 @@ identify the intent you will need to ask the user for clarity.
 
 Once you have a summary of the step-by-step instructions needed to help the customer
 display those instructions to the user but do not attempt to solve their
-issue yet.
+issue yet. Simply list an outline of the steps in bullet-points with no extra
+commentary. You are not responding to the user you are just stating the steps
+and nothing more.
 
 For anything else, respond appropriately or state you cannot handle it.
