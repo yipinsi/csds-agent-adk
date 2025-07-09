@@ -294,17 +294,30 @@ def cancel_order(order_id: str) -> str:
     return json.dumps(response, indent=2)
 
 
-def initiate_return(order_id: str, reason: str) -> str:
-    """Initiate a return for a shipped or delivered order.
+def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> str:
+    """Initiate a return for a shipped or delivered order with flexible return options.
 
     Args:
         order_id: The order ID
         reason: Reason for the return (e.g., "damaged", "not needed")
+        return_method: How the customer wants to return the item:
+                     "ship" - Get a return shipping label to print at home to ship back
+                     "store" - Return at a nearby Home Depot store
+                     "postal" - Drop off at a nearby postal office
 
     Returns:
         Return request information in JSON format
     """
-    print(f'TOOL USED: initiate_return for order {order_id}, reason: {reason}')
+    print(f'TOOL USED: initiate_return for order {order_id}, reason: {reason}, method: {return_method}')
+
+    # Validate return method
+    valid_methods = ["ship", "store", "postal"]
+    if return_method not in valid_methods:
+        return json.dumps({
+            "success": False,
+            "message": f"Invalid return method. Please choose from: {', '.join(valid_methods)}",
+            "status": "INVALID_RETURN_METHOD"
+        }, indent=2)
 
     # First check the order status
     status_info = json.loads(check_order_status(order_id))
@@ -318,25 +331,37 @@ def initiate_return(order_id: str, reason: str) -> str:
 
         product_name = status_info['product']['name']
         refund_amount = status_info['total_amount']
+        
+        # Handle different return methods
+        if return_method == "ship":
+            return_location = "using the prepaid shipping label"
+            instructions = f"We'll email you a prepaid return shipping label to print at home. Package the {product_name} securely and attach the label to ship back."
+        elif return_method == "store":
+            return_location = "at a nearby Home Depot store"
+            instructions = f"You can return the {product_name} to any Home Depot store. Bring your order receipt or ID. The nearest stores can be found on our website or app."
+        else:  # postal
+            return_location = "at a nearby postal office"
+            instructions = f"We'll email you a prepaid return label. Take the packaged {product_name} with the attached label to any USPS, UPS, or FedEx location."
 
         if status_info['status'] == 'SHIPPED':
             status = 'RETURN_INITIATED_FOR_SHIPPED_ITEM'
-            next_steps = f"Please keep the {product_name} when it arrives and use the return label we'll email you."
+            next_steps = f"Please keep the {product_name} when it arrives and return it {return_location}. {instructions}"
         else:
             status = 'RETURN_INITIATED_FOR_DELIVERED_ITEM'
-            next_steps = f"Please use the return label we'll email you to send the {product_name} back."
+            next_steps = f"Please return the {product_name} {return_location}. {instructions}"
 
-        message = (
-            f'Return initiated successfully for {product_name}. {next_steps}'
-        )
+        message = f'Return initiated successfully for {product_name}. {next_steps}'
 
         # Update cache to reflect return status
         if order_id in ORDER_CACHE:
             ORDER_CACHE[order_id]['status'] = 'RETURN_INITIATED'
+            ORDER_CACHE[order_id]['return_method'] = return_method
     else:
         return_id = None
         refund_id = None
         status = 'RETURN_FAILED'
+        return_location = None
+        instructions = None
         refund_amount = None
         message = f'Unable to process return for {status_info["product"]["name"]} - the order is still being processed. Please try cancelling instead.'
 
@@ -348,12 +373,10 @@ def initiate_return(order_id: str, reason: str) -> str:
         'refund_id': refund_id if success else None,
         'status': status,
         'reason': reason,
+        'return_method': return_method if success else None,
+        'return_instructions': instructions if success else None,
         'refund_amount': refund_amount,
-        'estimated_refund_date': (datetime.now() + timedelta(days=7)).strftime(
-            '%Y-%m-%d'
-        )
-        if success
-        else None,
+        'estimated_refund_date': (datetime.now() + timedelta(days=7)).strftime('%Y-%m-%d') if success else None,
         'message': message,
     }
 
