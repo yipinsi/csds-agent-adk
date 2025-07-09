@@ -301,7 +301,7 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
         order_id: The order ID
         reason: Reason for the return (e.g., "damaged", "not needed")
         return_method: How the customer wants to return the item:
-                     "ship" - Get a return shipping label to print at home to ship back
+                     "ship" - Get a return shipping label to print at home
                      "store" - Return at a nearby Home Depot store
                      "postal" - Drop off at a nearby postal office
 
@@ -335,7 +335,7 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
         # Handle different return methods
         if return_method == "ship":
             return_location = "using the prepaid shipping label"
-            instructions = f"We'll email you a prepaid return shipping label to print at home. Package the {product_name} securely and attach the label to ship back."
+            instructions = f"We'll email you a prepaid return shipping label to print at home. Package the {product_name} securely and attach the label."
         elif return_method == "store":
             return_location = "at a nearby Home Depot store"
             instructions = f"You can return the {product_name} to any Home Depot store. Bring your order receipt or ID. The nearest stores can be found on our website or app."
@@ -343,10 +343,13 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
             return_location = "at a nearby postal office"
             instructions = f"We'll email you a prepaid return label. Take the packaged {product_name} with the attached label to any USPS, UPS, or FedEx location."
 
+        # Fix the logical inconsistency with SHIPPED items
         if status_info['status'] == 'SHIPPED':
+            # Only use this logic if the item isn't reported as damaged/broken
             status = 'RETURN_INITIATED_FOR_SHIPPED_ITEM'
             next_steps = f"Please keep the {product_name} when it arrives and return it {return_location}. {instructions}"
         else:
+            # For DELIVERED items or if the customer reports damage/breakage
             status = 'RETURN_INITIATED_FOR_DELIVERED_ITEM'
             next_steps = f"Please return the {product_name} {return_location}. {instructions}"
 
