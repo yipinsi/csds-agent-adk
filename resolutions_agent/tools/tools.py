@@ -18,7 +18,7 @@ summary_model = GenerativeModel(
 )
 
 
-def get_intent_resolution_instructions(
+def get_instructions_for_user_motivation(
     intent: str, customer_motivation: str
 ) -> str:
     """Classifies the user intent based on the provided information.
@@ -35,7 +35,7 @@ def get_intent_resolution_instructions(
         their intent.
 
     Example:
-        >>> get_intent_resolution_instructions(
+        >>> get_instructions_for_user_motivation(
                  intent = "Account Security",
                  customer_motivation = "The customer is experiencing issues
                     with their Home Depot account, such as orders not
@@ -294,7 +294,9 @@ def cancel_order(order_id: str) -> str:
     return json.dumps(response, indent=2)
 
 
-def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> str:
+def initiate_return(
+    order_id: str, reason: str, return_method: str = 'ship'
+) -> str:
     """Initiate a return for a shipped or delivered order with flexible return options.
 
     Args:
@@ -308,16 +310,21 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
     Returns:
         Return request information in JSON format
     """
-    print(f'TOOL USED: initiate_return for order {order_id}, reason: {reason}, method: {return_method}')
+    print(
+        f'TOOL USED: initiate_return for order {order_id}, reason: {reason}, method: {return_method}'
+    )
 
     # Validate return method
-    valid_methods = ["ship", "store", "postal"]
+    valid_methods = ['ship', 'store', 'postal']
     if return_method not in valid_methods:
-        return json.dumps({
-            "success": False,
-            "message": f"Invalid return method. Please choose from: {', '.join(valid_methods)}",
-            "status": "INVALID_RETURN_METHOD"
-        }, indent=2)
+        return json.dumps(
+            {
+                'success': False,
+                'message': f'Invalid return method. Please choose from: {", ".join(valid_methods)}',
+                'status': 'INVALID_RETURN_METHOD',
+            },
+            indent=2,
+        )
 
     # First check the order status
     status_info = json.loads(check_order_status(order_id))
@@ -331,29 +338,31 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
 
         product_name = status_info['product']['name']
         refund_amount = status_info['total_amount']
-        
+
         # Handle different return methods
-        if return_method == "ship":
-            return_location = "using the prepaid shipping label"
+        if return_method == 'ship':
+            return_location = 'using the prepaid shipping label'
             instructions = f"We'll email you a prepaid return shipping label to print at home. Package the {product_name} securely and attach the label."
-        elif return_method == "store":
-            return_location = "at a nearby Home Depot store"
-            instructions = f"You can return the {product_name} to any Home Depot store. Bring your order receipt or ID. The nearest stores can be found on our website or app."
+        elif return_method == 'store':
+            return_location = 'at a nearby Home Depot store'
+            instructions = f'You can return the {product_name} to any Home Depot store. Bring your order receipt or ID. The nearest stores can be found on our website or app.'
         else:  # postal
-            return_location = "at a nearby postal office"
+            return_location = 'at a nearby postal office'
             instructions = f"We'll email you a prepaid return label. Take the packaged {product_name} with the attached label to any USPS, UPS, or FedEx location."
 
         # Fix the logical inconsistency with SHIPPED items
         if status_info['status'] == 'SHIPPED':
             # Only use this logic if the item isn't reported as damaged/broken
             status = 'RETURN_INITIATED_FOR_SHIPPED_ITEM'
-            next_steps = f"Please keep the {product_name} when it arrives and return it {return_location}. {instructions}"
+            next_steps = f'Please keep the {product_name} when it arrives and return it {return_location}. {instructions}'
         else:
             # For DELIVERED items or if the customer reports damage/breakage
             status = 'RETURN_INITIATED_FOR_DELIVERED_ITEM'
-            next_steps = f"Please return the {product_name} {return_location}. {instructions}"
+            next_steps = f'Please return the {product_name} {return_location}. {instructions}'
 
-        message = f'Return initiated successfully for {product_name}. {next_steps}'
+        message = (
+            f'Return initiated successfully for {product_name}. {next_steps}'
+        )
 
         # Update cache to reflect return status
         if order_id in ORDER_CACHE:
@@ -379,7 +388,11 @@ def initiate_return(order_id: str, reason: str, return_method: str = "ship") -> 
         'return_method': return_method if success else None,
         'return_instructions': instructions if success else None,
         'refund_amount': refund_amount,
-        'estimated_refund_date': (datetime.now() + timedelta(days=7)).strftime('%Y-%m-%d') if success else None,
+        'estimated_refund_date': (datetime.now() + timedelta(days=7)).strftime(
+            '%Y-%m-%d'
+        )
+        if success
+        else None,
         'message': message,
     }
 

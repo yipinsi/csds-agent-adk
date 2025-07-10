@@ -3,7 +3,7 @@
 import os
 
 from google.adk.agents import LlmAgent
-from tools.tools import get_intent_resolution_instructions
+from tools.tools import get_instructions_for_user_motivation
 
 from utils import read_instructions_from_file
 
@@ -20,7 +20,7 @@ resolutions_agent = LlmAgent(
     instruction=read_instructions_from_file(
         './resolutions_agent/instructions.md'
     ),
-    tools=[get_intent_resolution_instructions],
+    tools=[get_instructions_for_user_motivation],
     before_agent_callback=check_if_agent_should_run,
     after_tool_callback=add_instructions_callback,
 )
