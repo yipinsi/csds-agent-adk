@@ -3,6 +3,9 @@
 import os
 from google.adk.agents import LlmAgent
 from resolutions_agent.tools.tools import get_instructions_for_user_motivation, check_order_status, cancel_order, initiate_return
+from dotenv import load_dotenv
+
+load_dotenv()
 
 description = """Smart router agent that analyzes customer requests and delegates
 to the appropriate specialized sub-agent. Handles order inquiries and uses
