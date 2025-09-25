@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from vertexai import rag
 from vertexai.generative_models import GenerativeModel
 
-from utils import extract_and_concatenate_rag_content  # type: ignore
+from resolutions_agent.utils import extract_and_concatenate_rag_content  # type: ignore
 
 summary_model = GenerativeModel(
     model_name=os.environ.get('GOOGLE_CLOUD_LLM_NAME', '')
@@ -397,3 +397,157 @@ def initiate_return(
     }
 
     return json.dumps(response, indent=2)
+
+
+# Policy Rag Tool for MAIN Agent
+ 
+def get_policy_rag(user_request: str) -> str:
+    """
+    Retrieves policy information using RAG.
+ 
+    Args:
+        user_request (str): The user's policy question
+ 
+    Returns:
+        str: Policy information
+    """
+    print(f"--- Tool: get_policy_rag called for: {user_request} ---")
+ 
+    try:
+        # Search for similar user requests
+        results = search_user_requests(user_request, model, client, k=2)
+ 
+        if not results:
+            return f"No policy found for: {user_request}"
+ 
+        # Parse results
+        parsed = parse_search_results(results)
+ 
+        # Format response
+        response_parts = []
+        for i, result in enumerate(parsed, 1):
+            response_parts.append(
+                f"Match {i} (Score: {result['score']:.3f}):\n"
+                f"Similar Request: {result['user_request']}\n"
+                f"Policy Applied: {result['policy_applied']}\n"
+                f"Action Taken: {result['action_taken']}\n"
+                f"Summary: {result['summary']}\n"
+                f"Primary Intent: {result['expert_primary_intent']}\n"
+                f"Complexity Score: {result['expert_complexity_score']}\n"
+                f"Fulfilment_Type: {result['Fulfilment_Type']}\n"
+            )
+ 
+        response = "\n".join(response_parts)
+        print(f"Response retrieved from RAG:\n{response}")
+ 
+        return response
+ 
+    except Exception as e:
+        return f"Error retrieving policy: {str(e)}"
+ 
+# Qdrant RAG Retrieval Functions FOR MAIN AGENT  Rag Tool 'get_policy_rag'
+ 
+def search_user_requests(query, model, client, policy_filter=None, k=2):
+    """
+    Search user requests with optional policy filter.
+ 
+    Args:
+        query (str): The search query
+        model: The sentence transformer model
+        client: Qdrant client
+        policy_filter (str): Filter by policy_applied field
+        k (int): Number of results to return
+    """
+    query_embedding = model.encode(query, show_progress_bar=False).tolist()
+ 
+    query_filter = None
+    if policy_filter:
+        query_filter = model.Filter(
+            must=[
+                model.FieldCondition(
+                    key="policy_applied",
+                    match=model.MatchValue(value=policy_filter)
+                )
+            ]
+        )
+ 
+    results = client.query_points(
+        collection_name="user_requests",
+        query=query_embedding,
+        query_filter=query_filter,
+        limit=k,
+        with_payload=True,
+    ).points
+ 
+    return results
+ 
+ 
+def parse_search_results(results):
+    """Parse Qdrant search results into a clean format."""
+    parsed_results = []
+ 
+    for result in results:
+        parsed_results.append({
+            'score': result.score,
+            'user_request': result.payload['user_request'],
+            'customer_id': result.payload['customer_id'],
+            'policy_applied': result.payload['policy_applied'],
+            'policy_details': result.payload['policy_details'],  # Added this
+            'action_taken': result.payload['action_taken'],
+            'summary': result.payload['summary'],
+            "policy_applied": result.payload['policy_applied'],
+            "policy_details": result.payload['policy_details'],
+            "action_taken": result.payload['action_taken'],
+            "expert_primary_intent": result.payload['expert_primary_intent'],
+            "Fulfilment_Type": result.payload['Fulfilment_Type'],
+            "expert_complexity_score": result.payload['expert_complexity_score'],
+            "expert_reasoning": result.payload['expert_reasoning']
+        })
+    return parsed_results
+
+
+# Policy Rag Tool for MAIN Agent
+ 
+def get_policy_rag(user_request: str) -> str:
+    """
+    Retrieves policy information using RAG.
+ 
+    Args:
+        user_request (str): The user's policy question
+ 
+    Returns:
+        str: Policy information
+    """
+    print(f"--- Tool: get_policy_rag called for: {user_request} ---")
+ 
+    try:
+        # Search for similar user requests
+        results = search_user_requests(user_request, model, client, k=2)
+ 
+        if not results:
+            return f"No policy found for: {user_request}"
+ 
+        # Parse results
+        parsed = parse_search_results(results)
+ 
+        # Format response
+        response_parts = []
+        for i, result in enumerate(parsed, 1):
+            response_parts.append(
+                f"Match {i} (Score: {result['score']:.3f}):\n"
+                f"Similar Request: {result['user_request']}\n"
+                f"Policy Applied: {result['policy_applied']}\n"
+                f"Action Taken: {result['action_taken']}\n"
+                f"Summary: {result['summary']}\n"
+                f"Primary Intent: {result['expert_primary_intent']}\n"
+                f"Complexity Score: {result['expert_complexity_score']}\n"
+                f"Fulfilment_Type: {result['Fulfilment_Type']}\n"
+            )
+ 
+        response = "\n".join(response_parts)
+        print(f"Response retrieved from RAG:\n{response}")
+ 
+        return response
+ 
+    except Exception as e:
+        return f"Error retrieving policy: {str(e)}"
