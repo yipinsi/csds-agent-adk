@@ -44,7 +44,6 @@ code_pipeline_agent = LlmAgent(
     description=description,
     instruction=instructions,
     tools=[
-        get_policy_rag,
         get_instructions_for_user_motivation,
         check_order_status,
         cancel_order,
@@ -54,4 +53,5 @@ code_pipeline_agent = LlmAgent(
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
 root_agent = code_pipeline_agent
+
 
