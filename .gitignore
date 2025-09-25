@@ -1,4 +1,5 @@
 *.ipynb_checkpoints
+resolutions_agent/qdrant_db/models/model.safetensors
 
 # ruff
 .ruff_cache/
