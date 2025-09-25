@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from vertexai import rag
 from vertexai.generative_models import GenerativeModel
 
-from utils import extract_and_concatenate_rag_content  # type: ignore
+from resolutions_agent.utils import extract_and_concatenate_rag_content  # type: ignore
 
 summary_model = GenerativeModel(
     model_name=os.environ.get('GOOGLE_CLOUD_LLM_NAME', '')
