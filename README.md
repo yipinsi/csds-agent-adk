@@ -117,12 +117,7 @@ RAG_CORPUS="projects/hd-contactctr-dev/locations/us-central1/ragCorpora/57646075
 GOOGLE_CLOUD_LLM_NAME = 'gemini-2.5-flash'
 ```
 
-2. Go to `resolutions_agent` directory
-```
-cd resolutions_agent
-```
-
-3. Run
+2. Run
 ```
 poetry run adk web
 ```
