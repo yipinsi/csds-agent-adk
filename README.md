@@ -125,3 +125,10 @@ poetry run adk web
 ## How to update the RAG engine
 In the `construct_kb` you can update the `.json` file and then run
 `poetry run python main.py`
+
+
+## build 
+### local image 
+```
+docker build -t resolutions-agent:latest .
+```
