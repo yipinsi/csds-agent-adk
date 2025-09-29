@@ -132,3 +132,21 @@ In the `construct_kb` you can update the `.json` file and then run
 ```
 docker build -t resolutions-agent:latest .
 ```
+
+## Deploy
+### Locally deploy to GCP
+
+```
+export GOOGLE_CLOUD_LOCATION="us-central1"
+export GOOGLE_CLOUD_PROJECT="hd-contactctr-dev"
+export GOOGLE_GENAI_USE_VERTEXAI=1
+export GOOGLE_API_KEY="your key"
+
+gcloud run deploy resolutions-bot \
+--source . \
+--region $GOOGLE_CLOUD_LOCATION \
+--project $GOOGLE_CLOUD_PROJECT \
+--allow-unauthenticated \
+--memory 1Gi\
+--set-env-vars="GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=$GOOGLE_GENAI_USE_VERTEXAI,GOOGLE_API_KEY=$GOOGLE_API_KEY"
+```
