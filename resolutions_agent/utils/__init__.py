@@ -3,7 +3,6 @@
 from google.cloud import aiplatform_v1
 from google.protobuf.json_format import MessageToDict
 
-from .session_store import get_session_store
 from .occ_api_client import get_order_by_id, apply_order_cancellation, search_orders_by_phone
 
 

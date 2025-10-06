@@ -3,7 +3,7 @@
 import os
 
 from google.adk.agents import LlmAgent
-from tools.tools import get_instructions_for_user_motivation
+from resolutions_agent.tools.tools import get_instructions_for_user_motivation
 
 from utils import read_instructions_from_file
 
