@@ -117,7 +117,18 @@ RAG_CORPUS="projects/hd-contactctr-dev/locations/us-central1/ragCorpora/57646075
 GOOGLE_CLOUD_LLM_NAME = 'gemini-2.5-flash'
 ```
 
-2. Run
+2. Setup Model
+```
+poetry run python setup_model.py
+```
+OR
+```
+brew install git-lfs        # skip if already installed
+git lfs install
+git lfs pull
+```
+
+3. Run
 ```
 poetry run adk web
 ```
