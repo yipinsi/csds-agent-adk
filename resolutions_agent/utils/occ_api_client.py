@@ -1,9 +1,3 @@
-"""OCC API client for order operations.
-
-This module provides functions to interact with the OCC (Order Management) API
-for retrieving order information and applying cancellations.
-"""
-
 import os
 from typing import Any, Dict
 
