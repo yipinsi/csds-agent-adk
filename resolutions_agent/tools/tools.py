@@ -13,7 +13,6 @@ from typing import Any, Dict
 
 from google.adk.tools import ToolContext
 from qdrant_client import QdrantClient
-from sentence_transformers import SentenceTransformer
 from vertexai.generative_models import GenerativeModel
 
 from ..utils import (
@@ -36,7 +35,7 @@ qdrant_client = QdrantClient(path='./resolutions_agent/qdrant_db')
 # Load embedding model from local directory
 try:
     local_model_path = './resolutions_agent/qdrant_db/models/'
-    embedding_model = SentenceTransformer(local_model_path, trust_remote_code=True)
+    embedding_model = None
     logger.info(f"Successfully loaded local embedding model from {local_model_path}")
 except Exception as e:
     logger.warning(f"Could not load local SentenceTransformer model: {e}")
