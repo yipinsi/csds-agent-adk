@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
-from qdrant_client import QdrantClient
 from vertexai.generative_models import GenerativeModel
 
 from ..utils import (
@@ -30,7 +29,7 @@ summary_model = GenerativeModel(
 )
 
 # Initialize Qdrant client and embedding model
-qdrant_client = QdrantClient(path='./resolutions_agent/qdrant_db')
+qdrant_client = None
 
 # Load embedding model from local directory
 try:
