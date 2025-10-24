@@ -1,6 +1,6 @@
 # Customer Solutions Data Science Resolutions Agent
 [![](https://img.shields.io/badge/Python-3.10|3.11|3.12-blue)](https://www.python.org)
-[![Poetry](https://img.shields.io/endpoint?url=https://python-poetry.org/badge/v0.json)](https://python-poetry.org/)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Pyright](https://img.shields.io/badge/Pyright-enabled-brightgreen)](https://github.com/microsoft/pyright)
 
@@ -12,80 +12,78 @@
     git checkout -b <branch-name> # replace
     ```
 
-2. Install Poetry
-- [See the Poetry documentation](https://python-poetry.org) for more details and alternate methods. Examples include:
+2. Install UV
+- [See the UV documentation](https://docs.astral.sh/uv/) for more details and alternate methods. Examples include:
     ```
-    # using pipx.
-    pipx install poetry
+    # using pip
+    pip install uv
+    
+    # or using homebrew on macOS
+    brew install uv
+    
+    # or using the standalone installer
+    curl -LsSf https://astral.sh/uv/install.sh | sh
     ```
 
-3. Ensure virtual enivornment is intalled in your project directory
-    ```
-    poetry config virtualenvs.in-project true
-    ```
-
-4. Update project metadata in:
+3. Update project metadata in:
     - `pyproject.toml`:
         - Change the project name, version, and author information to match your package.
     - `README.md`:
         - Replace placeholder names, badges, and repository links with those for your project.
 
-4. Aftering updating `.toml` run `poetry lock` to update `poetry.lock` file:
+4. Install package and dependencies needed for development:
     ```
-    poetry lock
+    uv sync
+    ```
+    This will create/update the `uv.lock` file and install all dependencies.
+
+5. Enable pre-commit hooks in your local environment so they run automatically before every commit:
+    ```
+    uv run pre-commit install
     ```
 
-5. Install package and dependencies needed for development:
-    ```
-    poetry install
-    ```
-
-6. Enable pre-commit hooks in your local environment so they run automatically before every commit:
-    ```
-    poetry run pre-commit install
-    ```
-
-## Using Poetry
-For the full Poetry documentation, visit the [full docs](https://python-poetry.org)
+## Using UV
+For the full UV documentation, visit the [full docs](https://docs.astral.sh/uv/)
 
 ### Managing Dependencies
 - Adding Dependencies
     - To add a new runtime dependency to your project, use:
         ```
-        poetry add <package_name>
+        uv add <package_name>
         ```
     - Example:
         ```
-        poetry add requests
+        uv add requests
         ```
         This updates your `pyproject.toml` under [project.dependencies] and synchronizes your virtual environment automatically.
 
     - For dev-only dependencies, you can specify --dev:
         ```
-        poetry add pytest --group dev
+        uv add pytest --dev
         ```
-        This updates [tool.poetry.group.dev.dependencies] in your pyproject.toml.
+        This updates [project.optional-dependencies.dev] in your pyproject.toml.
 
-    - Poetry provides a way to organize your dependencies by groups. So you can
-    create a new dependency group:
+    - UV provides a way to organize your dependencies by groups. You can also add to specific groups:
         ```
-        poetry add pytest --group <new-dependency-group>
+        uv add pytest --group <new-dependency-group>
         ```
-        Read more about this [here](https://python-poetry.org/docs/managing-dependencies/)
+        Read more about this [here](https://docs.astral.sh/uv/concepts/dependencies/)
 
 - Removing Dependencies
     - Similarly, to remove a dependency:
         ```
-        poetry remove requests
+        uv remove requests
         ```
-        Poetry removes the package from your pyproject.toml and uninstalls it from your virtual environment.
+        UV removes the package from your pyproject.toml and uninstalls it from your virtual environment.
 
 ### Updating Package Version
-- Before merging a branch into main to release a new version of your package you will need to update the version number in the pyproject.toml. If you do not update the verrsion number before merging to the main branch the release-and-tag.yml workflow will fail.
+- Before merging a branch into main to release a new version of your package you will need to update the version number in the pyproject.toml. If you do not update the version number before merging to the main branch the release-and-tag.yml workflow will fail.
     ```
-    poetry version <bump-rule>
+    uv version <bump-rule>
     ```
     Provide a valid bump rule: patch, minor, major, prepatch, preminor, premajor, prerelease.
+    
+    Note: Alternatively, you can manually edit the version in `pyproject.toml`.
 
 ## CI-CD Workflows
 
@@ -103,7 +101,7 @@ File: `.github/workflows/ci.yml`
 File: `.github/workflows/release-and-tag.yml`. You will need to open and approve a pull request to main to trigger this workflow.
 
 - **Tagging & Releasing:** Automatically tags a new version based on `pyproject.toml`.
-- **Builds the Package:** Uses Poetry to create distribution files.
+- **Builds the Package:** Uses UV to create distribution files.
 - **Creates a GitHub Release:** Uploads the built package to GitHub releases.
 
 
@@ -119,7 +117,7 @@ GOOGLE_CLOUD_LLM_NAME = 'gemini-2.5-flash'
 
 2. Setup Model
 ```
-poetry run python setup_model.py
+uv run python setup_model.py
 ```
 OR
 ```
@@ -130,12 +128,12 @@ git lfs pull
 
 3. Run
 ```
-poetry run adk web
+uv run adk web
 ```
 
 ## How to update the RAG engine
 In the `construct_kb` you can update the `.json` file and then run
-`poetry run python main.py`
+`uv run python main.py`
 
 
 ## build 
@@ -145,20 +143,14 @@ docker build -t resolutions-agent:latest .
 ```
 
 ## Deploy
-### Locally deploy to GCP
+### Deploy to Vertex AI Agent Engine
 
-```
-export GOOGLE_CLOUD_LOCATION="us-central1"
-export GOOGLE_CLOUD_PROJECT="hd-contactctr-dev"
-export GOOGLE_GENAI_USE_VERTEXAI=1
-export GOOGLE_API_KEY="your key"
-export GOOGLE_CLOUD_LLM_NAME="gemini-2.0-flash"
-
-gcloud run deploy resolutions-bot-service \
---source . \
---region $GOOGLE_CLOUD_LOCATION \
---project $GOOGLE_CLOUD_PROJECT \
---allow-unauthenticated \
---memory 2Gi \
---set-env-vars="GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=$GOOGLE_GENAI_USE_VERTEXAI,GOOGLE_API_KEY=$GOOGLE_API_KEY,GOOGLE_CLOUD_LLM_NAME=$GOOGLE_CLOUD_LLM_NAME"
+```bash
+adk deploy agent_engine \
+  --project=hd-contactctr-dev \
+  --region=us-central1 \
+  --trace_to_cloud \
+  --staging_bucket=gs://cxds-workshop-2025 \ # or other bucket of preference
+  --display_name="resolutions_agent" \
+  ./resolutions_agent
 ```
