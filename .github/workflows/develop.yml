@@ -65,5 +65,4 @@ jobs:
             --trace_to_cloud \
             --staging_bucket=gs://cxds-workshop-2025 \
             --display_name="resolutions_agent" \
-            --service-account=data-science-sa@hd-contactctr-dev.iam.gserviceaccount.com \
             ./resolutions_agent
