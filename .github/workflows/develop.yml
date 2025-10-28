@@ -6,7 +6,7 @@ on:
       - develop
 
 jobs:
-  lint-and-test:
+  agent-engine-deploy:
     runs-on: one-thd-gcp
     permissions:
       id-token: write
