@@ -28,17 +28,10 @@ summary_model = GenerativeModel(
     model_name=os.environ.get('GOOGLE_CLOUD_LLM_NAME', '')
 )
 
-# Initialize Qdrant client and embedding model
-qdrant_client = None
-
-# Load embedding model from local directory
-try:
-    local_model_path = './resolutions_agent/qdrant_db/models/'
-    embedding_model = None
-    logger.info(f"Successfully loaded local embedding model from {local_model_path}")
-except Exception as e:
-    logger.warning(f"Could not load local SentenceTransformer model: {e}")
-    embedding_model = None
+# Vertex AI Search configuration
+VERTEX_SEARCH_PROJECT_ID = os.environ.get('GOOGLE_CLOUD_PROJECT', 'hd-contactctr-dev')
+VERTEX_SEARCH_LOCATION = 'global'
+VERTEX_SEARCH_DATA_STORE_ID = 'transcript-policy-qa_1759866501578'
 
 
 # ==== RAG RETRIEVAL TOOL ====
@@ -46,7 +39,7 @@ except Exception as e:
 def get_instructions_for_user_motivation(
     intent: str, customer_motivation: str
 ) -> str:
-    """Retrieves customer service instructions using Qdrant RAG.
+    """Retrieves customer service instructions using Vertex AI Search.
 
     Args:
         intent (str): A high level generic title for the user's intent.
@@ -57,45 +50,32 @@ def get_instructions_for_user_motivation(
         str: Step-by-step instructions based on similar past resolutions,
         or a message asking for more clarity if no matches found.
     """
-    logger.info('Retrieving instructions using Qdrant')
+    logger.info('Retrieving instructions using Vertex AI Search')
+
+    from ..utils.vertex_search_client import search_user_motivations, format_search_results
 
     user_request = f"Intent: {intent}, Customer Motivation: {customer_motivation}"
 
     try:
-        # Search for similar user requests using Qdrant
-        results = search_user_requests(user_request, embedding_model, qdrant_client, k=3)
+        # Search for similar cases using Vertex AI Search
+        results = search_user_motivations(
+            query=user_request,
+            project_id=VERTEX_SEARCH_PROJECT_ID,
+            location=VERTEX_SEARCH_LOCATION,
+            data_store_id=VERTEX_SEARCH_DATA_STORE_ID,
+            max_results=3
+        )
 
-        if not results:
-            return (
-                'RESULTS ERR: I am struggling to understand. Please provide more details '
-                'about your reason for contacting The Home Depot so I can assist better '
-            )
-
-        # Parse results and format as concise instructions
-        parsed = parse_search_results(results)
-
-        # Take top 2-3 matches for guidance
-        top_matches = parsed[:3]
-
-        response_parts = []
-        for i, result in enumerate(top_matches, 1):
-            response_parts.append(
-                f"Similar Case {i}:\n"
-                f"  Situation: {result['summary']}\n"
-                f"  Policy: {result['policy_applied']}\n"
-                f"  Action: {result['action_taken']}\n"
-                f"  Intent: {result['expert_primary_intent']}\n"
-            )
-
-        response = "\n".join(response_parts)
-        logger.info(f'QDRANT RESPONSE: {response}')
+        # Format results for agent consumption
+        response = format_search_results(results)
+        logger.info(f'VERTEX AI SEARCH RESPONSE: {response}')
 
         return response
 
     except Exception as e:
-        logger.error(f'Error during Qdrant retrieval: {e}')
+        logger.error(f'Error during Vertex AI Search retrieval: {e}')
         return (
-            'QDRANT ERR: Please provide more details '
+            'SEARCH ERR: Please provide more details '
             'about your reason for contacting The Home Depot so I can assist better.'
         )
 
@@ -1095,45 +1075,5 @@ def create_return(order_id: str, tool_context: ToolContext = None) -> Dict[str, 
         }
 
 
-# ==== QDRANT RAG RETRIEVAL FUNCTIONS ====
-
-def search_user_requests(query, model, client, k=2):
-    """Search user requests.
-
-    Args:
-        query (str): The search query
-        model: The sentence transformer model
-        client: Qdrant client
-        k (int): Number of results to return
-    """
-    query_embedding = model.encode(query, show_progress_bar=False).tolist()
-
-    results = client.query_points(
-        collection_name="user_requests",
-        query=query_embedding,
-        limit=k,
-        with_payload=True,
-    ).points
-
-    return results
-
-
-def parse_search_results(results):
-    """Parse Qdrant search results into a clean format."""
-    parsed_results = []
-
-    for result in results:
-        parsed_results.append({
-            'score': result.score,
-            'user_request': result.payload['user_request'],
-            'customer_id': result.payload['customer_id'],
-            'policy_applied': result.payload['policy_applied'],
-            'policy_details': result.payload['policy_details'],
-            'action_taken': result.payload['action_taken'],
-            'summary': result.payload['summary'],
-            'expert_primary_intent': result.payload['expert_primary_intent'],
-            'Fulfilment_Type': result.payload['Fulfilment_Type'],
-            'expert_complexity_score': result.payload['expert_complexity_score'],
-            'expert_reasoning': result.payload['expert_reasoning']
-        })
-    return parsed_results
+# ==== END OF TOOLS ====
+# Note: Qdrant RAG functions removed - now using Vertex AI Search (see vertex_search_client.py)
