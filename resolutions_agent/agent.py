@@ -4,6 +4,7 @@ import os
 from google.adk.agents import LlmAgent
 from resolutions_agent.tools.tools import get_instructions_for_user_motivation, lookup_orders_by_phone, check_order_status, cancel_order, verify_return_eligibility, create_return
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
+from resolutions_agent.callbacks.callbacks import add_instructions_callback, check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -75,6 +76,16 @@ You help customers with order inquiries, cancellations, and returns using a stru
 - Use human-readable status fields for better customer communication
 """
 
+
+def _before_agent_callback(callback_context):
+    # Guardrails first
+    guardrails_result = before_agent_guardrails(callback_context)
+    if guardrails_result is not None:
+        return guardrails_result
+    # Then existing skip logic
+    return check_if_agent_should_run(callback_context)
+
+
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
     name='CustomerServiceRouter',
@@ -94,6 +105,9 @@ code_pipeline_agent = LlmAgent(
         # debug_show_orders,
         # debug_raw_state_access,
     ],
+    before_agent_callback=_before_agent_callback,
+    after_tool_callback=add_instructions_callback,
+    #after_agent_callback=after_agent_guardrails,    TODO: Temporarily disabled not compatible
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
