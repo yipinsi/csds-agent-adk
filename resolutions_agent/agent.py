@@ -2,7 +2,7 @@
 
 import os
 from google.adk.agents import LlmAgent
-from resolutions_agent.tools.tools import get_instructions_for_user_motivation, lookup_orders_by_phone, check_order_status, cancel_order, verify_return_eligibility, create_return
+from resolutions_agent.tools.tools import get_instructions_for_user_motivation, lookup_orders_by_phone, check_order_status, cancel_order
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import add_instructions_callback, check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
@@ -10,44 +10,39 @@ from dotenv import load_dotenv
 load_dotenv()
 
 description = """Smart router agent that analyzes customer requests and delegates
-to the appropriate specialized tools. Handles order inquiries and uses
-order-specific actions like cancellations and returns."""
+to the appropriate specialized tools. Handles order inquiries and cancellations."""
 
 instructions = """# Customer Service Router Agent
 
-You help customers with order inquiries, cancellations, and returns using a structured workflow.
+You help customers with order inquiries and cancellations using a structured workflow.
 
 ## Core Workflow:
 
 1. **Get Instructions**: Call `get_instructions_for_user_motivation` to retrieve the proven workflow for their specific request
 2. **Get Order Info**: Ask for order ID or phone number (end with question)
    - If phone: Use `lookup_orders_by_phone`, present orders, ask them to identify
-3. **Load Order Data**: Call `check_order_status` - this loads comprehensive order details with customer-facing fields
-4. **Confirmation Recap**: Before any action, recap the order details from memory using readable status
-5. **Verify with Zip Code**: Ask for zip code to verify and confirm the action
-6. **Execute Action**: Use the appropriate tool with zip_code parameter
+3. **Load Order Data**: Call `check_order_status` - this loads order details and calculates eligibility
+4. **Confirmation Recap**: Before cancellation, recap the order details from memory (items, date, status)
+5. **Verify with Zip Code**: Ask for zip code to verify and confirm the cancellation
+6. **Execute Cancellation**: Use `cancel_order` with zip_code parameter
 
 ## Tool Flow (IMPORTANT):
 
 **check_order_status** (MUST call first):
-- Fetches and merges data from two APIs:
-  - Returns API (aggregate-order-details) - for return processing
-  - Order View API - for readable status and cancellation flags
-- Provides customer-facing fields: readable status, tracking info, delivery dates
-- Stores enhanced order data in memory for other tools
-- Returns order summary with human-readable status
+- Fetches order data from OCC API (Order Management System)
+- Determines cancellation eligibility based on order status codes
+- Calculates 45-minute remorse period for instant cancellations
+- Stores order data in memory for cancel_order to use
+- Returns order summary with status, items, and eligibility flags
 
 **cancel_order**:
-- Uses Order View API cancellation eligibility (broader than just remorse period)
-- Works when `cancelEligibleOnAnyLine` is true OR within 45-minute remorse period
+- Uses stored order data from check_order_status
+- Eligibility: Item status is cancellable (IN_PROCESS, CUSTOMER_SHIPPED, etc.) OR within 45-minute remorse period
+- Calls OCC cancellation API
 - Requires zip_code parameter for verification and confirmation
-- Provides context-aware messaging based on order status
+- Returns cancellation type (AUTO or MANUAL) and refund timeline
 
-**verify_return_eligibility + create_return** (TWO-STEP process):
-- Step 1: `verify_return_eligibility` - Uses stored order data, calls API to determine eligibility, requires zip_code
-- Step 2: `create_return` - Executes the return, provides tracking number
-
-**Memory**: All tools share enhanced order data from check_order_status. No duplicate API calls needed.
+**Memory**: Order data from check_order_status is stored in memory for cancel_order to use.
 
 ## Conversation Rules:
 
@@ -59,21 +54,20 @@ You help customers with order inquiries, cancellations, and returns using a stru
 **Information Gathering:**
 - Don't explain limitations upfront - only after you've checked and they're relevant
 - Ask for info one step at a time, end each turn with a question
-- Use memory to build rich confirmation recaps with readable status before taking action
-- Leverage tracking and delivery information when available
+- Use memory to build confirmation recaps before taking action
+- Include order details (items, date) in confirmations
 
-**Zip Code Confirmation (Required):**
-- Both cancel_order and verify_return_eligibility require zip_code parameter
+**Zip Code Confirmation (Required for Cancellation):**
+- cancel_order requires zip_code parameter
 - Zip code serves dual purpose: identity verification + action confirmation
 - Always ask: "To verify and confirm, what's the zip code on the order?"
 
 ## Key Points:
 - Never skip getting instructions first
-- Always call check_order_status before cancel_order or verify_return_eligibility
+- Always call check_order_status before cancel_order
 - Always end your turn with a question
-- Always provide a recap before order modifications using readable_status field
-- Returns are a 2-step process (verify, then create)
-- Use human-readable status fields for better customer communication
+- Always provide a recap before cancellation
+- All functionality uses OCC API (Order Management System)
 """
 
 
@@ -97,8 +91,6 @@ code_pipeline_agent = LlmAgent(
         lookup_orders_by_phone,
         check_order_status,
         cancel_order,
-        verify_return_eligibility,
-        create_return,
         # Debug tools (remove in production)
         # debug_show_state,
         # debug_show_phone_lookups,
