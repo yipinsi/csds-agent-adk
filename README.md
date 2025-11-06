@@ -143,14 +143,36 @@ docker build -t resolutions-agent:latest .
 ```
 
 ## Deploy
-### Deploy to Vertex AI Agent Engine
+### Deploy to Vertex AI Agent Engine(DEV)
 
 ```bash
-adk deploy agent_engine \
-  --project=hd-contactctr-dev \
-  --region=us-central1 \
-  --trace_to_cloud \
-  --staging_bucket=gs://cxds-workshop-2025 \ # or other bucket of preference
-  --display_name="resolutions_agent" \
-  ./resolutions_agent
+make backend ARGS="--project=1038850785679 --location=us-central1"
+
+```
+
+Available Commands:
+Create a session:
+
+```
+uv run python remote_client.py --user-id SVOCID0123456789 create-session
+```
+Send a message to the agent:
+
+```
+uv run python remote_client.py --user-id SVOCID0123456789 send --session-id session_64a85ea5 --message "Hi there! How are you?"
+```
+List all sessions:
+
+```
+uv run python remote_client.py --user-id SVOCID0123456789 list-sessions
+```
+Get a specific session:
+
+```
+uv run python remote_client.py --user-id SVOCID0123456789 delete-session --session-id session_d345fd2f
+```
+Delete a session:
+
+```
+uv run python remote_client.py --user-id SVOCID0123456789 delete-session --session-id session_d345fd2f
 ```
