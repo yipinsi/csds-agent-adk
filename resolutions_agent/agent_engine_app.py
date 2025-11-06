@@ -67,10 +67,15 @@ class AgentEngineApp(AdkApp):
         Extends the base operations to include feedback registration functionality.
         """
         operations = super().register_operations()
-        operations[""] = operations.get("", []) + [
-            "register_feedback", 
-            "async_stream_query"
-        ]
+        
+        # Get existing default namespace operations and add our custom ones
+        existing_default_ops = operations.get("", [])
+        custom_ops = ["register_feedback", "async_stream_query"]
+        
+        # Combine existing and new operations, avoiding duplicates
+        all_default_ops = list(set(existing_default_ops + custom_ops))
+        operations[""] = all_default_ops
+        
         return operations
 
 
