@@ -19,8 +19,6 @@ from ..utils import (
     apply_order_cancellation,
     search_orders_by_phone,
 )
-from ..utils.returns_api_client import get_returns_order_details
-from ..utils.orderview_api_client import get_orderview_order_details
 
 logger = logging.getLogger(__name__)
 
@@ -199,198 +197,45 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
 
 # ==== ORDER STATUS TOOL ====
 
-def _create_aggregate_from_orderview(orderview_data: Dict[str, Any], order_id: str) -> Dict[str, Any]:
-    """Create minimal aggregate structure from Order View data when Returns API unavailable.
-
-    This allows status checking to work even when the order isn't in the Returns system yet.
-    Returns won't be available, but customer can still see order status.
-
-    Args:
-        orderview_data: Order View API response
-        order_id: The order ID
-
-    Returns:
-        Minimal aggregate-like structure with Order View data
-    """
-    # Extract basic order info
-    customer_info = orderview_data.get("customerInformation", {})
-
-    # Flatten Order View lines (grouped by fulfillment type)
-    orderview_lines_grouped = orderview_data.get("orderLines", {})
-    flattened_lines = []
-    for fulfillment_type, lines in orderview_lines_grouped.items():
-        if isinstance(lines, list):
-            flattened_lines.extend(lines)
-
-    # Convert Order View lines to aggregate-like structure
-    aggregate_lines = []
-    for ov_line in flattened_lines:
-        agg_line = {
-            "orderLineNumber": ov_line.get("lineNumber", "1"),
-            "description": ov_line.get("itemDesc", "Unknown Item"),
-            "minLineSatatus": "UNKNOWN",  # Order View doesn't have status codes
-            "returnEligible": False,  # Conservative - no Returns API data
-            # Merge in Order View fields directly
-            "itemStatus": ov_line.get("itemStatus", ""),
-            "cancelEligible": ov_line.get("cancelEligible", False),
-            "trackingInfoList": ov_line.get("trackingInfoList", []),
-            "estimatedStartDate": ov_line.get("estimatedStartDate", ""),
-            "estimatedEndDate": ov_line.get("estimatedEndDate", ""),
-            "deliveryType": ov_line.get("deliveryType", "")
-        }
-        aggregate_lines.append(agg_line)
-
-    # Create minimal aggregate structure
-    minimal_aggregate = {
-        "orderId": order_id,
-        "orderDate": orderview_data.get("createdDateTime", ""),  # Different format
-        "orderLines": aggregate_lines,
-        "customerEmail": customer_info.get("emailId", ""),
-        "customerPhone": customer_info.get("dayPhone", ""),
-        # Merge Order View order-level fields
-        "orderStatus": orderview_data.get("orderStatus", ""),
-        "cancelEligibleOnAnyLine": orderview_data.get("cancelEligibleOnAnyLine", False),
-        # Flag to indicate this is Order View only
-        "_source": "orderview_only"
-    }
-
-    logger.info(f"Created minimal aggregate structure from Order View for {order_id}")
-    return minimal_aggregate
-
-
-def _merge_orderview_fields(aggregate_data: Dict[str, Any], orderview_data: Dict[str, Any]) -> None:
-    """Merge useful customer-facing fields from Order View into aggregate data.
-
-    Extracts human-readable fields from Order View API and adds them to the aggregate
-    data structure without overwriting existing fields. Modifies aggregate_data in-place.
-
-    Fields merged:
-    - orderStatus: Human-readable order status (e.g., "Shipped")
-    - cancelEligibleOnAnyLine: Order-level cancellation eligibility
-    - Per line: itemStatus, cancelEligible, trackingInfoList, delivery dates
-
-    Args:
-        aggregate_data: Aggregate order data dict (modified in-place)
-        orderview_data: Order View API response dict
-    """
-    # Add order-level fields
-    aggregate_data["orderStatus"] = orderview_data.get("orderStatus", "")
-    aggregate_data["cancelEligibleOnAnyLine"] = orderview_data.get("cancelEligibleOnAnyLine", False)
-
-    # Get order lines from Order View (grouped by fulfillment type)
-    orderview_lines = orderview_data.get("orderLines", {})
-    aggregate_lines = aggregate_data.get("orderLines", [])
-
-    # Flatten Order View lines (they're grouped by fulfillment type: STH, BOPIS, etc.)
-    flattened_orderview_lines = []
-    for fulfillment_type, lines in orderview_lines.items():
-        if isinstance(lines, list):
-            flattened_orderview_lines.extend(lines)
-
-    # Match Order View lines to aggregate lines by line number or position
-    # Order View uses "lineNumber", aggregate uses "orderLineNumber"
-    for i, agg_line in enumerate(aggregate_lines):
-        agg_line_num = agg_line.get("orderLineNumber", i + 1)
-
-        # Find matching Order View line
-        matching_ov_line = None
-        for ov_line in flattened_orderview_lines:
-            ov_line_num = ov_line.get("lineNumber", "")
-            if str(ov_line_num) == str(agg_line_num):
-                matching_ov_line = ov_line
-                break
-
-        if matching_ov_line:
-            # Merge useful fields from Order View into aggregate line
-            agg_line["itemStatus"] = matching_ov_line.get("itemStatus", "")
-            agg_line["cancelEligible"] = matching_ov_line.get("cancelEligible", False)
-            agg_line["trackingInfoList"] = matching_ov_line.get("trackingInfoList", [])
-            agg_line["estimatedStartDate"] = matching_ov_line.get("estimatedStartDate", "")
-            agg_line["estimatedEndDate"] = matching_ov_line.get("estimatedEndDate", "")
-            agg_line["deliveryType"] = matching_ov_line.get("deliveryType", "")
-
-    logger.debug("Merged Order View fields into aggregate data")
-
-
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Check order status using aggregate-order-details API enhanced with Order View data.
-
-    This tool fetches data from two APIs and merges customer-facing fields:
-    1. Returns API aggregate-order-details - for return processing
-    2. Order View API - for readable status and cancellation flags
-
-    The enhanced aggregate data is stored for later use by verify_return_eligibility,
-    create_return, and cancel_order.
+    """Check order status and store full details in memory for later use.
 
     Args:
         order_id: The order ID to check
         tool_context: ADK ToolContext for state management
 
     Returns:
-        Compact order status summary for LLM with customer-facing fields
+        Compact order status summary for LLM
     """
     logger.info(f"Checking order status for order: {order_id}")
 
-    aggregate_order_data = None
-    orderview_data = None
-    aggregate_error = None
-
-    # Try aggregate first (primary - needed for returns)
     try:
-        aggregate_order_data = get_returns_order_details(order_id, tool_context)
-        logger.info(f"Retrieved aggregate order data for {order_id}")
-    except Exception as e:
-        aggregate_error = str(e)
-        logger.warning(f"Could not fetch aggregate data for {order_id}: {e}")
-        logger.info("Will attempt Order View as fallback")
+        # Get full order data from OCC API
+        full_order_data = get_order_by_id(order_id)
+        logger.info(f"Retrieved OCC order data for {order_id}")
 
-    # Try Order View (supplemental - provides customer-facing fields)
-    try:
-        orderview_data = get_orderview_order_details(order_id, tool_context)
-        logger.info(f"Retrieved Order View data for {order_id}")
-    except Exception as e:
-        logger.warning(f"Could not fetch Order View data for {order_id}: {e}")
+        # Build compact summary
+        order_summary = _build_order_status_summary(full_order_data, order_id)
 
-    # Must have at least one data source
-    if not aggregate_order_data and not orderview_data:
-        logger.error(f"Both API calls failed for order {order_id}")
+        # Store ONLY the compact summary in memory (not full API response)
+        _store_order_info(tool_context, order_id, order_summary)
+        logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
+
+        # Return summary to LLM
+        return order_summary
+
+    except Exception as e:
+        logger.error(f"Error checking order status for {order_id}: {e}")
         return {
             "success": False,
             "order_id": order_id,
-            "error": aggregate_error or "Unable to retrieve order from any data source",
-            "message": "Order not found in our systems. Please verify the order number."
+            "error": f"Unable to retrieve order status: {str(e)}",
+            "message": "Order not found or API error occurred"
         }
-
-    # If we only have Order View data, create minimal aggregate structure
-    if not aggregate_order_data and orderview_data:
-        logger.info(f"Using Order View only for {order_id} (Returns API unavailable)")
-        aggregate_order_data = _create_aggregate_from_orderview(orderview_data, order_id)
-
-    # Merge Order View fields into aggregate if both available
-    if orderview_data:
-        _merge_orderview_fields(aggregate_order_data, orderview_data)
-        logger.info(f"Merged Order View fields into aggregate data for {order_id}")
-
-    # Store aggregate data for verify_return_eligibility to use later
-    tool_context.state["aggregate_order_data"] = aggregate_order_data
-
-    # Build compact summary from enhanced aggregate response
-    order_summary = _build_order_status_summary(aggregate_order_data, order_id)
-
-    # Store ONLY the compact summary in memory (not full API response)
-    _store_order_info(tool_context, order_id, order_summary)
-    logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
-
-    # Return summary to LLM
-    return order_summary
 
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
-    """Store essential order information in session memory.
-
-    Stores order details including merged Order View fields for cancellation
-    and customer-facing messaging.
-    """
+    """Store essential order information with eligibility in session memory."""
     # Session-scoped state (no prefix)
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
@@ -398,7 +243,6 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "order_date": order_summary["order_date"],
         "order_date_friendly": order_summary["order_date_friendly"],
         "status": order_summary["status"],
-        "readable_status": order_summary.get("readable_status", order_summary["status"]),
         "all_statuses": order_summary.get("all_statuses", []),
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
         "description": order_summary["description"],
@@ -407,45 +251,34 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "zip_code": order_summary.get("zip_code", "12345"),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
-        "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
-        # Order View cancellation flag (broader than remorse period)
-        "cancel_eligible_any_line": order_summary.get("cancel_eligible_any_line", False),
-        # Store line-level eligibility flag
-        "line_return_eligible": order_summary.get("line_return_eligible", False),
-        # Tracking and delivery info from Order View
-        "tracking_info": order_summary.get("tracking_info", []),
-        "delivery_window": order_summary.get("delivery_window", "")
+        "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"]
     }
     session_like.state["orders"] = orders
 
 
-def _build_order_status_summary(aggregate_data: Dict[str, Any], order_id: str) -> Dict[str, Any]:
-    """Build compact order status summary from aggregate data enhanced with Order View fields.
+def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dict[str, Any]:
+    """Build compact order status summary for LLM.
 
-    Extracts essential fields including customer-facing Order View data to minimize tokens
-    while providing readable status and delivery information.
+    Extracts only essential fields from the full order data to minimize tokens.
+    Includes contextual information for building confirmation recaps.
 
     Args:
-        aggregate_data: Enhanced aggregate order data (with merged Order View fields)
+        full_data: Full order data from OCC API
         order_id: The order ID
 
     Returns:
-        Compact summary dict with order information including readable status
+        Compact summary dict with essential order information
     """
-    # Parse aggregate response structure - orderLines is always a flat array
-    all_lines = aggregate_data.get("orderLines", [])
+    order = full_data.get("order", {})
+    line_items = order.get("lineItems", [])
 
-    if not all_lines:
-        # Fallback if no lines found
-        all_lines = [{}]
+    # Cancellable vs non-cancellable statuses (from test findings)
+    CANCELLABLE_STATUSES = {"IN_PROCESS", "CUSTOMER_SHIPPED", "PENDING", "PROCESSING"}
+    NON_CANCELLABLE_STATUSES = {"STORE_PICKED_UP", "DELIVERED", "CANCELLED", "RETURNED", "COMPLETED"}
 
-    # Get line item details using correct field names from TRUE aggregate response
-    item_statuses = [line.get("minLineSatatus", "UNKNOWN") for line in all_lines]
-    item_descriptions = [line.get("description", "Unknown Item") for line in all_lines]
-
-    # Get readable statuses from Order View (if available)
-    readable_statuses = [line.get("itemStatus", "") for line in all_lines]
-    readable_status = readable_statuses[0] if readable_statuses and readable_statuses[0] else None
+    # Get ALL line item statuses and check for mixed states
+    item_statuses = [item.get("status", "UNKNOWN") for item in line_items]
+    item_descriptions = [item.get("description", "Unknown Item") for item in line_items]
 
     # Check if statuses are mixed across items
     unique_statuses = set(item_statuses)
@@ -462,24 +295,16 @@ def _build_order_status_summary(aggregate_data: Dict[str, Any], order_id: str) -
     else:
         item_description = ", ".join(item_descriptions)
 
-    # Get order date from aggregate response
-    # TRUE aggregate format uses "orderDate" in ISO format: "2025-09-17T16:41:58-04:00"
-    # Order View format uses "createdDateTime" in format: "10/13/2025 04:03 PM"
-    order_date = aggregate_data.get("orderDate", "")
+    # Determine order-level status and capabilities
+    order_date = order.get("originalOrderDate", "")
 
     # Format date for human-friendly recap
     order_date_friendly = ""
-    dt = None
     if order_date:
         try:
-            # Try ISO format first (from Returns API aggregate)
-            if "T" in order_date:
-                dt = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
-            else:
-                # Try Order View format "10/13/2025 04:03 PM"
-                dt = datetime.strptime(order_date, "%m/%d/%Y %I:%M %p")
-
-            now = datetime.now()
+            dt = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
+            # Format as "earlier today", "yesterday", or specific date
+            now = datetime.now(dt.tzinfo)
             days_ago = (now.date() - dt.date()).days
 
             if days_ago == 0:
@@ -487,81 +312,45 @@ def _build_order_status_summary(aggregate_data: Dict[str, Any], order_id: str) -
             elif days_ago == 1:
                 order_date_friendly = "yesterday"
             else:
-                order_date_friendly = dt.strftime("%B %d")  # e.g., "September 17"
+                order_date_friendly = dt.strftime("%B %d")  # e.g., "July 14"
         except Exception as e:
-            logger.warning(f"Error parsing order date '{order_date}': {e}")
+            logger.warning(f"Error parsing order date: {e}")
             order_date_friendly = order_date
 
     # Calculate remorse period (45 minutes from order time)
     in_remorse_period = False
     remorse_minutes_left = 0
 
-    if dt:
-        now = datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now()
-        time_since_order = (now - dt).total_seconds() / 60
-        in_remorse_period = time_since_order <= 45
-        remorse_minutes_left = max(0, int(45 - time_since_order))
+    if order_date:
+        try:
+            order_datetime = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
+            now = datetime.now(order_datetime.tzinfo)
+            time_since_order = (now - order_datetime).total_seconds() / 60
+            in_remorse_period = time_since_order <= 45
+            remorse_minutes_left = max(0, int(45 - time_since_order))
+        except Exception as e:
+            logger.error(f"Error parsing order date: {e}")
 
-    # ELIGIBILITY FLAGS
-    # Return eligibility: Use line-level flag from aggregate
-    first_line = all_lines[0] if all_lines else {}
-    line_return_eligible = first_line.get("returnEligible", False)
+    # CANCELLATION ELIGIBILITY: Check statuses
+    # Can cancel if AT LEAST ONE item is cancellable (API handles partial cancellation)
+    # Block only if ALL items are non-cancellable
+    has_any_cancellable_item = any(status in CANCELLABLE_STATUSES for status in item_statuses)
+    all_items_non_cancellable = all(status in NON_CANCELLABLE_STATUSES for status in item_statuses)
 
-    # Cancellation eligibility: Use Order View flag (broader than remorse period)
-    # Falls back to remorse period if Order View data not available
-    cancel_eligible_any_line = aggregate_data.get("cancelEligibleOnAnyLine", False)
-    can_cancel = cancel_eligible_any_line or in_remorse_period
+    # Allow if any item is cancellable OR in remorse period, but block if all are non-cancellable
+    can_cancel = (has_any_cancellable_item or in_remorse_period) and not all_items_non_cancellable
 
-    # Return eligibility
-    can_return = line_return_eligible
+    # Determine if order can be returned (shipped or delivered)
+    can_return = item_status in ["CUSTOMER_SHIPPED", "DELIVERED", "SHIPPED"]
 
     # Dev API: All orders have zip code 12345
     zip_code = "12345"
-
-    # Extract tracking info from Order View (if available)
-    tracking_info_list = []
-    delivery_window = ""
-
-    if all_lines:
-        first_line = all_lines[0]
-        tracking_list = first_line.get("trackingInfoList", [])
-        if tracking_list:
-            # Format tracking info for customer messaging
-            for track in tracking_list:
-                carrier = track.get("carrier", "")
-                tracking_num = track.get("trackingNumber", "")
-                if carrier or tracking_num:
-                    tracking_info_list.append({
-                        "carrier": carrier,
-                        "tracking_number": tracking_num
-                    })
-
-        # Build delivery window if dates available
-        start_date = first_line.get("estimatedStartDate", "")
-        end_date = first_line.get("estimatedEndDate", "")
-        if start_date and end_date:
-            delivery_window = f"{start_date} - {end_date}"
-        elif start_date:
-            delivery_window = start_date
-
-    # Use readable Order View status if available, otherwise use code
-    display_status = readable_status if readable_status else item_status
-
-    # Check if this is Order View only (returns not available)
-    orderview_only = aggregate_data.get("_source") == "orderview_only"
-
-    # Build message
-    if orderview_only:
-        message = f"Your order is {display_status.lower()}. Note: Return processing is temporarily unavailable for this order." if display_status else "Order status available (returns unavailable)"
-    else:
-        message = f"Your order is {display_status.lower()}" if display_status else "Full order details stored"
 
     return {
         "order_id": order_id,
         "order_date": order_date,
         "order_date_friendly": order_date_friendly,  # For confirmation recaps
-        "status": item_status,  # Internal status code
-        "readable_status": display_status,  # Human-readable status from Order View
+        "status": item_status,
         "all_statuses": item_statuses,  # Track all line item statuses
         "has_mixed_statuses": has_mixed_statuses,
         "description": item_description,
@@ -574,13 +363,8 @@ def _build_order_status_summary(aggregate_data: Dict[str, Any], order_id: str) -
             "can_self_cancel": in_remorse_period,
         },
         "can_cancel": can_cancel,
-        "can_return": can_return if not orderview_only else False,  # No returns if Order View only
-        "cancel_eligible_any_line": cancel_eligible_any_line,  # Order View flag
-        "line_return_eligible": line_return_eligible,  # Aggregate flag
-        "tracking_info": tracking_info_list,  # From Order View
-        "delivery_window": delivery_window,  # From Order View
-        "orderview_only": orderview_only,  # Flag when returns unavailable
-        "message": message,
+        "can_return": can_return,
+        "message": "Full order details stored in memory for subsequent operations",
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 
@@ -600,11 +384,7 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
 # ==== ORDER CANCELLATION TOOL ====
 
 def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Cancel an order using Order View eligibility determination.
-
-    Cancellation eligibility is determined by Order View API (cancelEligibleOnAnyLine flag)
-    which handles both remorse period and broader cancellation windows.
-    Requires check_order_status called first to fetch and store order data.
+    """Cancel an order. Requires check_order_status called first.
 
     IMPORTANT: You must ask the customer for their zip code to confirm the cancellation.
     This serves as both identity verification and cancellation confirmation.
@@ -624,10 +404,12 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         stored_order = _get_stored_order_info(tool_context, order_id)
 
         # Get order details from lean storage (already validated & calculated)
+        item_status = stored_order.get("status")
+        all_statuses = stored_order.get("all_statuses", [item_status])
+        has_mixed_statuses = stored_order.get("has_mixed_statuses", False)
         item_description = stored_order.get("description")
-        readable_status = stored_order.get("readable_status", "")
         in_remorse_period = stored_order.get("in_remorse_period", False)
-        cancel_eligible = stored_order.get("cancel_eligible_any_line", False)
+        can_cancel = stored_order.get("can_cancel", False)
         stored_zip = stored_order.get("zip_code", "12345")
 
         # ZIP CODE VALIDATION (serves as confirmation)
@@ -643,20 +425,20 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
 
         logger.info(f"Zip code verified for order {order_id}")
 
-        # Eligibility check - use Order View flag (broader than remorse period)
-        if not cancel_eligible:
-            # Order is not eligible for cancellation
-            if readable_status:
-                reason_msg = f"the order is already {readable_status.lower()}"
+        # Status validation check before API call
+        if not can_cancel:
+            # Build helpful error message based on status
+            if has_mixed_statuses:
+                status_msg = f"mixed statuses ({', '.join(set(all_statuses))})"
             else:
-                reason_msg = "the order cannot be cancelled at this time"
+                status_msg = f"status is {item_status}"
 
             return {
                 "success": False,
                 "order_id": order_id,
                 "product": {"name": item_description},
-                "status": "CANCELLATION_NOT_ELIGIBLE",
-                "message": f"Unfortunately, we can't cancel this order because {reason_msg}."
+                "status": "CANCELLATION_FAILED",
+                "message": f"Unable to cancel order - {status_msg}. Orders must have cancellable status (IN_PROCESS, CUSTOMER_SHIPPED, etc.)"
             }
 
         # Call OCC cancellation API
@@ -677,12 +459,11 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
             tool_context.state["orders"] = orders
             logger.info(f"Updated order {order_id} state with cancellation result")
 
-        # Determine messaging based on remorse period
         if in_remorse_period:
-            message = f"All set! Your order for {item_description} has been instantly cancelled."
+            message = f"Order for {item_description} instantly cancelled (remorse period). Cancellation type: {cancellation_type}"
             refund_speed = "1-2 business days"
         else:
-            message = f"All set! Your order for {item_description} has been cancelled."
+            message = f"Order for {item_description} cancelled. Cancellation type: {cancellation_type}"
             refund_speed = "3-5 business days"
 
         return {
@@ -768,21 +549,24 @@ def verify_return_eligibility(
         # The return-resolution-verify-auth API will determine eligibility
 
         # Import Returns API utilities
-        from ..utils.returns_api_client import verify_return_authorization
+        from ..utils.returns_api_client import verify_return_authorization, get_returns_order_details
         from ..utils.return_resolution_verify_auth_mapper import (
             transform_order_info_to_payload
         )
 
-        # Retrieve stored aggregate order data (from check_order_status)
-        logger.info(f"Retrieving stored aggregate order data for {order_id}...")
-        returns_order_data = tool_context.state.get("aggregate_order_data")
-
-        if not returns_order_data:
+        # Fetch aggregate order data from Returns API for return processing
+        # Note: This is separate from OCC order status - Returns API provides return-specific data
+        logger.info(f"Fetching aggregate order data from Returns API for {order_id}...")
+        try:
+            returns_order_data = get_returns_order_details(order_id, tool_context)
+            logger.info(f"Retrieved Returns API aggregate data for {order_id}")
+        except Exception as e:
+            logger.warning(f"Could not fetch Returns API data for {order_id}: {e}")
             return {
                 'success': False,
                 'order_id': order_id,
-                'error': 'Aggregate order data not found in session',
-                'message': 'Please call check_order_status first before verifying return eligibility'
+                'error': f'Returns API unavailable: {str(e)}',
+                'message': 'Unable to process return at this time. The order may not be eligible for return yet.'
             }
 
         # Store Returns API order data in session state (different key than OCC data)
