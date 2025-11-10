@@ -4,7 +4,7 @@ import os
 from google.adk.agents import LlmAgent
 from resolutions_agent.tools.tools import get_instructions_for_user_motivation, lookup_orders_by_phone, check_order_status, cancel_order
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
-from resolutions_agent.callbacks.callbacks import add_instructions_callback, check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
+from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -98,7 +98,7 @@ code_pipeline_agent = LlmAgent(
         # debug_raw_state_access,
     ],
     before_agent_callback=_before_agent_callback,
-    after_tool_callback=add_instructions_callback,
+    # after_tool_callback removed - state is now managed directly in tools
     #after_agent_callback=after_agent_guardrails,    TODO: Temporarily disabled not compatible
 )
 

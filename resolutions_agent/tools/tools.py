@@ -20,62 +20,93 @@ from ..utils import (
     search_orders_by_phone,
 )
 
+from ..utils.vertex_search_client import search_user_motivations, format_search_results
+from ..utils.returns_api_client import get_returns_order_details
+from ..utils.orderview_api_client import get_orderview_order_details
+
 logger = logging.getLogger(__name__)
 
 summary_model = GenerativeModel(
     model_name=os.environ.get('GOOGLE_CLOUD_LLM_NAME', '')
 )
 
-# Vertex AI Search configuration
-VERTEX_SEARCH_PROJECT_ID = os.environ.get('GOOGLE_CLOUD_PROJECT', 'hd-contactctr-dev')
+# NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
+VERTEX_SEARCH_PROJECT_ID = 'np-contactctrapps-dev'
 VERTEX_SEARCH_LOCATION = 'global'
-VERTEX_SEARCH_DATA_STORE_ID = 'transcript-policy-qa_1759866501578'
+VERTEX_SEARCH_ENGINE_ID = 'adk_policies_app_schema'  # Search engine wrapping the schema-controlled data store
 
 
 # ==== RAG RETRIEVAL TOOL ====
 
 def get_instructions_for_user_motivation(
-    intent: str, customer_motivation: str
+    intent: str, customer_motivation: str, tool_context: ToolContext
 ) -> str:
     """Retrieves customer service instructions using Vertex AI Search.
+
+    Searches a schema-controlled data store containing enriched customer service
+    transcripts with expert analysis, policy guidance, and resolution details.
+
+    Each search result contains 8 fields (ALL retrievable):
+    - user_request: Customer's original question/situation
+    - expert_primary_intent: Expert's understanding of customer intent
+    - summary: Overview of the interaction
+    - policy_applied: Which policy was used
+    - policy_category: Category of policy
+    - policy_details: Detailed policy guidance (RETRIEVABLE ONLY)
+    - action_taken: Actions performed to resolve (RETRIEVABLE ONLY)
+    - expert_reasoning: Expert's analysis (RETRIEVABLE ONLY)
+
+    The formatted search results are stored in state and injected into system
+    instructions to guide the agent throughout the conversation.
 
     Args:
         intent (str): A high level generic title for the user's intent.
         customer_motivation (str): A brief description of the user's motivation
             for contacting The Home Depot.
+        tool_context (ToolContext): ADK ToolContext for state management
 
     Returns:
-        str: Step-by-step instructions based on similar past resolutions,
-        or a message asking for more clarity if no matches found.
+        str: Enriched guidance with similar cases showing customer scenarios,
+        policies applied, actions taken, and expert reasoning.
+        Returns error message if no matches found.
     """
-    logger.info('Retrieving instructions using Vertex AI Search')
-
-    from ..utils.vertex_search_client import search_user_motivations, format_search_results
+    logger.info('Retrieving instructions using Vertex AI Search (schema-controlled data store)')
 
     user_request = f"Intent: {intent}, Customer Motivation: {customer_motivation}"
 
     try:
-        # Search for similar cases using Vertex AI Search
+        # Search for similar cases using Vertex AI Search (schema-controlled data store)
         results = search_user_motivations(
             query=user_request,
             project_id=VERTEX_SEARCH_PROJECT_ID,
             location=VERTEX_SEARCH_LOCATION,
-            data_store_id=VERTEX_SEARCH_DATA_STORE_ID,
+            engine_id=VERTEX_SEARCH_ENGINE_ID,
             max_results=3
         )
 
-        # Format results for agent consumption
-        response = format_search_results(results)
-        logger.info(f'VERTEX AI SEARCH RESPONSE: {response}')
+        # Format results for agent consumption (with all 8 enriched fields)
+        formatted_response = format_search_results(results)
+        logger.info(f'VERTEX AI SEARCH RESPONSE: {formatted_response}')
 
-        return response
+        # Store in state for system instructions injection
+        tool_context.state['search_instructions'] = formatted_response
+        tool_context.state['search_query'] = user_request
+        tool_context.state['search_intent'] = intent
+        tool_context.state['search_motivation'] = customer_motivation
+        logger.info(f'Stored search results in state for system instructions injection')
+
+        return formatted_response
 
     except Exception as e:
         logger.error(f'Error during Vertex AI Search retrieval: {e}')
-        return (
+        error_msg = (
             'SEARCH ERR: Please provide more details '
             'about your reason for contacting The Home Depot so I can assist better.'
         )
+        # Store error in state as well
+        tool_context.state['search_instructions'] = error_msg
+        tool_context.state['search_error'] = str(e)
+        return error_msg
 
 
 # ==== PHONE NUMBER LOOKUP TOOL ====
