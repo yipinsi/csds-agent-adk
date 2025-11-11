@@ -70,7 +70,7 @@ class AgentEngineApp(AdkApp):
         
         # Get existing default namespace operations and add our custom ones
         existing_default_ops = operations.get("", [])
-        custom_ops = ["register_feedback", "async_stream_query"]
+        custom_ops = ["register_feedback", "async_stream_query", "async_create_session", "async_delete_session"]
         
         # Combine existing and new operations, avoiding duplicates
         all_default_ops = list(set(existing_default_ops + custom_ops))

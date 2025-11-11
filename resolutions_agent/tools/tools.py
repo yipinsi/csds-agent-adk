@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
-from vertexai.generative_models import GenerativeModel
 
 from ..utils import (
     get_order_by_id,
@@ -25,10 +24,6 @@ from ..utils.returns_api_client import get_returns_order_details
 from ..utils.orderview_api_client import get_orderview_order_details
 
 logger = logging.getLogger(__name__)
-
-summary_model = GenerativeModel(
-    model_name=os.environ.get('GOOGLE_CLOUD_LLM_NAME', '')
-)
 
 # NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
 VERTEX_SEARCH_PROJECT_ID = 'np-contactctrapps-dev'
