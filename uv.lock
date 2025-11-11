@@ -319,7 +319,6 @@ wheels = [
 [[package]]
 name = "google-adk"
 version = "1.18.0"
-version = "1.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -432,7 +431,6 @@ wheels = [
 [[package]]
 name = "google-cloud-aiplatform"
 version = "1.126.1"
-version = "1.126.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docstring-parser" },
@@ -460,9 +458,7 @@ agent-engines = [
     { name = "google-cloud-logging" },
     { name = "google-cloud-trace" },
     { name = "opentelemetry-exporter-gcp-logging" },
-    { name = "opentelemetry-exporter-gcp-logging" },
     { name = "opentelemetry-exporter-gcp-trace" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
     { name = "packaging" },
@@ -669,7 +665,6 @@ wheels = [
 
 [[package]]
 name = "google-cloud-storage"
-version = "3.5.0"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
@@ -1854,7 +1849,6 @@ wheels = [
 
 [[package]]
 name = "tenacity"
-version = "9.1.2"
 version = "9.1.2"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/0a/d4/2b0cd0fe285e14b36db076e78c93766ff1d529d70408bd1d2a5a84f1d929/tenacity-9.1.2.tar.gz", hash = "sha256:1169d376c297e7de388d18b4481760d478b0e99a777cad3a9c86e556f4b697cb", size = 48036, upload-time = "2025-04-02T08:25:09.966Z" }
