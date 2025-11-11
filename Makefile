@@ -27,10 +27,11 @@ playground:
 # ==============================================================================
 
 # Deploy the agent remotely
+# Usage: make backend ARGS="--additional-arg value"
 backend:
 	# Export dependencies to requirements file using uv export.
 	uv export --no-hashes --no-header --no-dev --no-emit-project --no-annotate > .requirements.txt 2>/dev/null || \
-	uv export --no-hashes --no-header --no-dev --no-emit-project > .requirements.txt && uv run resolutions_agent/agent_engine_app.py
+	uv export --no-hashes --no-header --no-dev --no-emit-project > .requirements.txt && uv run python -m resolutions_agent.agent_engine_app --agent-name=csds-resolutions-bot --requirements-file=resolutions_agent/requirements.txt $(ARGS)
 
 
 # ==============================================================================

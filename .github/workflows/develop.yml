@@ -59,10 +59,5 @@ jobs:
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          uv run adk deploy agent_engine \
-            --project=hd-contactctr-dev \
-            --region=us-central1 \
-            --trace_to_cloud \
-            --staging_bucket=gs://cxds-workshop-2025 \
-            --display_name="resolutions_agent" \
-            ./resolutions_agent
+          make backend ARGS="--project=1038850785679 --location=us-central1"
+          
