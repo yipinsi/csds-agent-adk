@@ -135,18 +135,11 @@ uv run adk web
 In the `construct_kb` you can update the `.json` file and then run
 `uv run python main.py`
 
-
-## build 
-### local image 
-```
-docker build -t resolutions-agent:latest .
-```
-
 ## Deploy
 ### Deploy to Vertex AI Agent Engine(DEV)
 
 ```bash
-make backend ARGS="--project=1038850785679 --location=us-central1"
+make backend ARGS="--project=1038850785679 --location=us-central1 --set-env-vars=GOOGLE_GENAI_USE_VERTEXAI=True,GOOGLE_CLOUD_LLM_NAME=gemini-2.5-flash"
 
 ```
 
