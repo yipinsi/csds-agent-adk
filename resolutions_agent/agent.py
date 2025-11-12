@@ -83,7 +83,7 @@ def _before_agent_callback(callback_context):
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
     name='CustomerServiceRouter',
-    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', ''),
+    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
     description=description,
     instruction=instructions,
     tools=[
