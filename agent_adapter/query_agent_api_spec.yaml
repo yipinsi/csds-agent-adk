@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: Agent Adapter Query API
+  description: |
+    API specification for the `/query_agent` endpoint of the Agent Adapter service.
+    This endpoint provides an interface to query the ADK (Agent Development Kit) Reasoning Engine 
+    through Google Cloud's Vertex AI platform.
+  version: 1.0.0
+  contact:
+    name: CSDS Resolutions Bot Team
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://your-cloud-run-service.run.app
+    description: Production Cloud Run service
+
+paths:
+  /query_agent:
+    post:
+      summary: Query the ADK Reasoning Engine
+      description: |
+        Submits a user query to the ADK (Agent Development Kit) Reasoning Engine via Google Cloud Vertex AI.
+        This endpoint handles session management automatically and streams responses from the AI agent.
+      operationId: queryAgent
+      tags:
+        - Agent Query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryAgentRequest'
+            examples:
+              basic_query:
+                summary: Basic user query
+                value:
+                  user_utterance: "What is the status of my recent order?"
+                  session_id: "session-12345-abcde"
+                  user_id: "user-67890"
+              complex_query:
+                summary: Complex return inquiry
+                value:
+                  user_utterance: "I need to return a product I bought last week. Can you help me with the return process?"
+                  session_id: "session-98765-fghij"
+                  user_id: "user-54321"
+      responses:
+        '200':
+          description: Successful query response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryAgentSuccessResponse'
+              examples:
+                success_response:
+                  summary: Successful agent response
+                  value:
+                    adk_response_text: "I can help you with your order inquiry. Let me check the status for you."
+                    session_id: "session-12345-abcde"
+                    status: "success"
+        '400':
+          description: Bad Request - Invalid input data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryAgentErrorResponse'
+              examples:
+                invalid_json:
+                  summary: Invalid JSON body
+                  value:
+                    error: "Invalid JSON body"
+                missing_fields:
+                  summary: Missing required fields
+                  value:
+                    error: "Missing required fields (user_utterance, session_id, user_id)"
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryAgentErrorResponse'
+              examples:
+                internal_error:
+                  summary: Internal server error
+                  value:
+                    error: "Internal server error"
+                    adk_response_text: "I encountered an error processing your request. Please try again."
+        '503':
+          description: Service Unavailable - ADK Agent or dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryAgentServiceUnavailableResponse'
+              examples:
+                agent_unavailable:
+                  summary: ADK Agent not available
+                  value:
+                    error: "ADK Agent not available"
+                    details: "Service not initialized"
+                    adk_response_text: "I apologize, but the agent service is currently unavailable. Please try again later."
+                api_error:
+                  summary: ADK API unavailable
+                  value:
+                    error: "ADK API unavailable"
+                    details: "ADK streaming API returned status 500: Internal server error"
+                    adk_response_text: "I apologize, but I'm having trouble processing your request right now. Please try again later."
+                    session_id: "session-12345-abcde"
+                    status: "error"
+
+components:
+  schemas:
+    QueryAgentRequest:
+      type: object
+      required:
+        - user_utterance
+        - session_id
+        - user_id
+      properties:
+        user_utterance:
+          type: string
+          description: The user's query or message to be processed by the AI agent
+          minLength: 1
+          maxLength: 10000
+          example: "What is the status of my recent order?"
+        session_id:
+          type: string
+          description: |
+            Unique identifier for the conversation session. This is used to maintain
+            context across multiple queries from the same user session.
+          pattern: '^[a-zA-Z0-9_-]+$'
+          minLength: 1
+          maxLength: 100
+          example: "session-12345-abcde"
+        user_id:
+          type: string
+          description: |
+            Unique identifier for the user making the query. This is used for
+            session management and tracking user-specific conversations.
+          pattern: '^[a-zA-Z0-9_-]+$'
+          minLength: 1
+          maxLength: 100
+          example: "user-67890"
+
+    QueryAgentSuccessResponse:
+      type: object
+      required:
+        - adk_response_text
+        - session_id
+        - status
+      properties:
+        adk_response_text:
+          type: string
+          description: The response text generated by the ADK Reasoning Engine
+          example: "I can help you with your order inquiry. Let me check the status for you."
+        session_id:
+          type: string
+          description: The session ID that was used for this query
+          example: "session-12345-abcde"
+        status:
+          type: string
+          enum: [success]
+          description: Status indicator for successful responses
+          example: "success"
+
+    QueryAgentErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Brief description of the error that occurred
+          example: "Invalid JSON body"
+        adk_response_text:
+          type: string
+          description: User-friendly error message that can be displayed to the end user
+          example: "I encountered an error processing your request. Please try again."
+
+    QueryAgentServiceUnavailableResponse:
+      type: object
+      required:
+        - error
+        - adk_response_text
+      properties:
+        error:
+          type: string
+          description: Brief description of the service unavailability
+          example: "ADK Agent not available"
+        details:
+          type: string
+          description: Technical details about the service unavailability
+          example: "Service not initialized"
+        adk_response_text:
+          type: string
+          description: User-friendly message explaining the service unavailability
+          example: "I apologize, but the agent service is currently unavailable. Please try again later."
+        session_id:
+          type: string
+          description: The session ID (present only in some error scenarios)
+          example: "session-12345-abcde"
+        status:
+          type: string
+          enum: [error]
+          description: Status indicator for error responses
+          example: "error"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Bearer token authentication (if implemented).
+        Currently, the service handles Google Cloud authentication internally.
+
+security: []
+
+tags:
+  - name: Agent Query
+    description: Operations related to querying the ADK Reasoning Engine
+
+externalDocs:
+  description: Find out more about the CSDS Resolutions Bot
+  url: https://github.com/one-thd/csds-resolutions-bot
