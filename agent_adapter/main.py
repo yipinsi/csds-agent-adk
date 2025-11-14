@@ -73,8 +73,8 @@ def get_access_token():
         logger.error(f"Failed to get access token: {e}")
         return None
 
-def call_adk_agent(user_utterance, session_id):
-    """Call the ADK Reasoning Engine API"""
+def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
+    """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
     try:
         # Check if ADK agent is initialized
         if not ADK_AGENT_APP:
@@ -90,46 +90,130 @@ def call_adk_agent(user_utterance, session_id):
         location = ADK_AGENT_APP["location"] 
         resource_id = ADK_AGENT_APP["resource_id"]
         
-        api_url = f"https://us-central1-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/reasoningEngines/{resource_id}:query"
+        # Ensure session exists and get the actual session ID to use
+        actual_session_id = ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id)
+        if not actual_session_id:
+            return None, f"Failed to create or find session for user {user_id}"
         
-        # Prepare the request payload
+        # Use streaming query endpoint with async_stream_query class method
+        api_url = f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/reasoningEngines/{resource_id}:streamQuery?alt=sse"
+        
+        # Prepare the request payload for async_stream_query
         payload = {
+            "class_method": "async_stream_query",
             "input": {
-                "text": user_utterance
+                "user_id": user_id,
+                "session_id": actual_session_id,
+                "message": user_utterance
             }
         }
         
-        # Make the API request
+        # Make the streaming API request
         headers = {
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json"
         }
         
-        logger.info(f"Calling ADK API: {api_url}")
-        response = requests.post(api_url, json=payload, headers=headers, timeout=30)
+        logger.info(f"Calling ADK streaming API with session {actual_session_id}: {api_url}")
+        response = requests.post(api_url, json=payload, headers=headers, timeout=60, stream=True)
         
         if response.status_code == 200:
-            result = response.json()
-            # Extract the response text from the API result
-            # Adjust this based on the actual response structure
-            if "output" in result and "text" in result["output"]:
-                return result["output"]["text"], None
-            else:
-                logger.warning(f"Unexpected API response structure: {result}")
-                return str(result), None
+            # Collect the streaming response
+            full_response = ""
+            for line in response.iter_lines():
+                if line:
+                    line = line.decode('utf-8')
+                    logger.info(f"Streaming line: {line}")
+                    # The streaming response is direct JSON, not prefixed with 'data: '
+                    try:
+                        data = json.loads(line)
+                        # Extract text content from the streaming response
+                        if isinstance(data, dict):
+                            if 'content' in data and 'parts' in data['content']:
+                                for part in data['content']['parts']:
+                                    if 'text' in part:
+                                        full_response += part['text']
+                            elif 'text' in data:
+                                full_response += data['text']
+                    except json.JSONDecodeError:
+                        continue
+            
+            return full_response if full_response else "Response received but no text content found", None
         else:
-            error_msg = f"ADK API returned status {response.status_code}: {response.text}"
+            error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
             logger.error(error_msg)
             return None, error_msg
             
     except requests.exceptions.Timeout:
-        error_msg = "ADK API request timed out"
+        error_msg = "ADK streaming API request timed out"
         logger.error(error_msg)
         return None, error_msg
     except Exception as e:
-        error_msg = f"Error calling ADK API: {e}"
+        error_msg = f"Error calling ADK streaming API: {e}"
         logger.error(error_msg)
         return None, error_msg
+
+
+def ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id):
+    """Ensure that a session exists for the user, create it if it doesn't exist"""
+    try:
+        # First try to list sessions for the user to see what exists
+        list_url = f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/reasoningEngines/{resource_id}:query"
+        list_payload = {
+            "class_method": "async_list_sessions",
+            "input": {
+                "user_id": user_id
+            }
+        }
+        
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json"
+        }
+        
+        # Check existing sessions
+        response = requests.post(list_url, json=list_payload, headers=headers, timeout=30)
+        
+        if response.status_code == 200:
+            result = response.json()
+            sessions = result.get("output", {}).get("sessions", []) if result.get("output") else []
+            
+            # Look for an existing session we can use
+            if sessions:
+                # Use the first available session
+                existing_session = sessions[0]
+                session_id = existing_session.get("id")
+                logger.info(f"Found existing session {session_id} for user {user_id}")
+                return session_id
+        
+        # No existing sessions found, create a new one
+        logger.info(f"Creating new session for user {user_id}")
+        create_payload = {
+            "class_method": "async_create_session",
+            "input": {
+                "user_id": user_id
+                # Don't provide session_id - let the system generate it
+            }
+        }
+        
+        create_response = requests.post(list_url, json=create_payload, headers=headers, timeout=30)
+        
+        if create_response.status_code == 200:
+            result = create_response.json()
+            if result.get("output") and result["output"].get("id"):
+                new_session_id = result["output"]["id"]
+                logger.info(f"Successfully created session {new_session_id} for user {user_id}")
+                return new_session_id
+            else:
+                logger.error(f"Session created but no session_id returned: {result}")
+                return None
+        else:
+            logger.error(f"Failed to create session: {create_response.status_code} - {create_response.text}")
+            return None
+            
+    except Exception as e:
+        logger.error(f"Error ensuring session exists: {e}")
+        return None
 
 # --- Health Check Endpoint ---
 @app.route('/health', methods=['GET'])
@@ -172,8 +256,8 @@ def query_agent():
 
         logger.info(f"Processing query for user {user_id}, session {dialogflow_session_id}")
         
-        # Call the ADK Reasoning Engine API
-        adk_response, error = call_adk_agent(user_utterance, dialogflow_session_id)
+        # Call the ADK Reasoning Engine API with proper session management
+        adk_response, error = call_adk_agent(user_utterance, dialogflow_session_id, user_id)
         
         if error:
             logger.error(f"ADK API error: {error}")
