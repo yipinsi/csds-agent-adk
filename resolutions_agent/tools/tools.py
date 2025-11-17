@@ -226,12 +226,20 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Check order status and store full details in memory for later use.
 
+    This tool retrieves comprehensive order information including tracking details,
+    delivery estimates, and item statuses. All data is stored in memory and returned
+    in the message field.
+
+    IMPORTANT FOR RESPONSES: The message contains detailed tracking info for reference.
+    Share with customers selectively - only provide what's relevant to their question.
+    Don't overwhelm them with all tracking details unless they specifically ask.
+
     Args:
         order_id: The order ID to check
         tool_context: ADK ToolContext for state management
 
     Returns:
-        Compact order status summary for LLM
+        Compact order status summary for LLM with instruction to be selective
     """
     logger.info(f"Checking order status for order: {order_id}")
 
@@ -246,6 +254,11 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         # Store ONLY the compact summary in memory (not full API response)
         _store_order_info(tool_context, order_id, order_summary)
         logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
+
+        # Log tracking info if available
+        tracking_info = order_summary.get("tracking_info", [])
+        if tracking_info:
+            logger.info(f"Stored {len(tracking_info)} tracking records for order {order_id}")
 
         # Return summary to LLM
         return order_summary
@@ -275,9 +288,11 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "items": order_summary.get("items", []),
         "item_count": order_summary.get("item_count", 1),
         "zip_code": order_summary.get("zip_code", "12345"),
+        "escalation_risk": order_summary.get("escalation_risk", False),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
-        "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"]
+        "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
+        "tracking_info": order_summary.get("tracking_info", [])  # Store rich tracking data
     }
     session_like.state["orders"] = orders
 
@@ -369,8 +384,112 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     # Determine if order can be returned (shipped or delivered)
     can_return = item_status in ["CUSTOMER_SHIPPED", "DELIVERED", "SHIPPED"]
 
-    # Dev API: All orders have zip code 12345
     zip_code = "12345"
+    escalation_risk = order.get("escalationRisk", False)
+
+    # Extract tracking information - prioritize delivery_tracker_tabs (richer data)
+    tracking_info = []
+    for item in line_items:
+        packages = item.get("packages", [])
+        for package in packages:
+            # Try delivery_tracker_tabs first (has more detailed info)
+            delivery_tracker_tabs = package.get("delivery_tracker_tabs", [])
+            if delivery_tracker_tabs:
+                for tracker in delivery_tracker_tabs:
+                    to_address = tracker.get("toAddress", {})
+                    status_details = tracker.get("statusDetails", {})
+                    est_delivery = tracker.get("estimatedDeliveryWindow", {})
+
+                    tracking_info.append({
+                        "tracking_number": tracker.get("trackingNumber"),
+                        "delivery_type": tracker.get("deliveryType"),
+                        "status": tracker.get("status"),
+                        "status_date": status_details.get("date"),
+                        "estimated_delivery_date": est_delivery.get("date"),
+                        "timeliness": est_delivery.get("timeliness"),
+                        "delivery_address": {
+                            "street_number": to_address.get("streetNumber"),
+                            "street_type": to_address.get("streetType"),
+                            "city": to_address.get("city"),
+                            "state": to_address.get("state"),
+                            "zip": to_address.get("zip"),
+                            "first_name": to_address.get("firstName"),
+                            "last_name": to_address.get("lastName")
+                        },
+                        "source": "delivery_tracker_tabs"
+                    })
+            else:
+                # Fall back to tracker_tabs (less detailed)
+                tracker_tabs = package.get("tracker_tabs", [])
+                for tracker in tracker_tabs:
+                    tracking_info.append({
+                        "tracking_number": tracker.get("tracking_number"),
+                        "type": tracker.get("type"),
+                        "delivered": tracker.get("delivered", False),
+                        "in_progress": tracker.get("in_progress", False),
+                        "is_exception": tracker.get("is_exception", False),
+                        "carrier_notes": tracker.get("carrier_notes", []),
+                        "source": "tracker_tabs"
+                    })
+
+    # Build status message with tracking info if available
+    # INSTRUCTION: Include guidance for LLM to be concise with customers
+    status_message = f"[INSTRUCTION: Share only what's relevant to the customer's question - don't dump all details unless asked]\n\n"
+    status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status}."
+
+    if tracking_info:
+        # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs
+        for idx, track in enumerate(tracking_info):
+            source = track.get("source")
+            tracking_num = track.get("tracking_number", "N/A")
+
+            if source == "delivery_tracker_tabs":
+                # Rich data available
+                delivery_status = track.get("status", "UNKNOWN")
+                est_delivery_date = track.get("estimated_delivery_date")
+                timeliness = track.get("timeliness")
+                delivery_address = track.get("delivery_address", {})
+                city = delivery_address.get("city", "")
+                state = delivery_address.get("state", "")
+
+                # Build detailed message
+                item_name = item_descriptions[idx] if idx < len(item_descriptions) else "Item"
+                status_message += f"\n  • {item_name}: Tracking #{tracking_num}, {delivery_status}"
+
+                if est_delivery_date:
+                    # Parse and format delivery date
+                    try:
+                        delivery_dt = datetime.fromisoformat(est_delivery_date.replace('Z', '+00:00'))
+                        formatted_date = delivery_dt.strftime("%B %d")
+                        status_message += f", estimated delivery {formatted_date}"
+                    except:
+                        status_message += f", estimated delivery {est_delivery_date}"
+
+                if timeliness:
+                    status_message += f" ({timeliness})"
+
+                if city and state:
+                    status_message += f", to {city}, {state}"
+
+            else:
+                # Basic tracker_tabs data
+                delivered = track.get("delivered", False)
+                in_progress = track.get("in_progress", False)
+                is_exception = track.get("is_exception", False)
+
+                if delivered:
+                    status_message += f"\n  • Tracking #{tracking_num}: DELIVERED"
+                elif is_exception:
+                    status_message += f"\n  • Tracking #{tracking_num}: EXCEPTION (check carrier notes)"
+                elif in_progress:
+                    status_message += f"\n  • Tracking #{tracking_num}: IN TRANSIT"
+                else:
+                    status_message += f"\n  • Tracking #{tracking_num} available"
+
+    if escalation_risk:
+        status_message += "\n⚠️ NOTE: This order is flagged for escalation risk."
+
+    status_message += "\n\nFull order details stored in memory. Share selectively based on customer need."
 
     return {
         "order_id": order_id,
@@ -383,6 +502,9 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         "items": item_descriptions,  # All individual items for multi-line orders
         "item_count": len(item_descriptions),
         "zip_code": zip_code,  # For confirmation/validation
+        "escalation_risk": escalation_risk,  # Escalation flag
+        "tracking_info": tracking_info,  # Tracking details (delivery_tracker_tabs or tracker_tabs)
+        "has_tracking": len(tracking_info) > 0,  # Flag for LLM
         "remorse_period": {
             "in_remorse_period": in_remorse_period,
             "minutes_left": remorse_minutes_left,
@@ -390,7 +512,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         },
         "can_cancel": can_cancel,
         "can_return": can_return,
-        "message": "Full order details stored in memory for subsequent operations",
+        "message": status_message,
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 

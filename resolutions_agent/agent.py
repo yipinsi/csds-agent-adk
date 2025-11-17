@@ -2,7 +2,13 @@
 
 import os
 from google.adk.agents import LlmAgent
-from resolutions_agent.tools.tools import get_instructions_for_user_motivation, lookup_orders_by_phone, check_order_status, cancel_order
+from resolutions_agent.tools.tools import (
+    get_instructions_for_user_motivation,
+    lookup_orders_by_phone,
+    check_order_status,
+    cancel_order,
+    search_stores_by_zipcode,
+)
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
@@ -32,8 +38,12 @@ You help customers with order inquiries and cancellations using a structured wor
 - Fetches order data from OCC API (Order Management System)
 - Determines cancellation eligibility based on order status codes
 - Calculates 45-minute remorse period for instant cancellations
+- Extracts tracking information when available (tracking numbers, delivery status)
 - Stores order data in memory for cancel_order to use
-- Returns order summary with status, items, and eligibility flags
+- Returns order summary with status, items, eligibility flags, and tracking details
+- **IMPORTANT**: Tool response contains detailed tracking info - share information selectively with customers
+- Only provide tracking details that directly answer the customer's question
+- If they just ask "where's my order?", give status + estimated delivery (not all tracking numbers)
 
 **cancel_order**:
 - Uses stored order data from check_order_status
@@ -63,11 +73,13 @@ You help customers with order inquiries and cancellations using a structured wor
 - Always ask: "To verify and confirm, what's the zip code on the order?"
 
 ## Key Points:
-- Never skip getting instructions first
+- Never skip getting instructions first (applies to ALL requests)
 - Always call check_order_status before cancel_order
 - Always end your turn with a question
 - Always provide a recap before cancellation
-- All functionality uses OCC API (Order Management System)
+- Store search can be called independently without checking order status first
+- Zip code is used for both verification (orders) and location search (stores)
+- All functionality uses appropriate APIs (OCC for orders, Store Search API for locations)
 """
 
 
@@ -91,6 +103,7 @@ code_pipeline_agent = LlmAgent(
         lookup_orders_by_phone,
         check_order_status,
         cancel_order,
+        # search_stores_by_zipcode,
         # Debug tools (remove in production)
         # debug_show_state,
         # debug_show_phone_lookups,
