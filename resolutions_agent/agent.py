@@ -52,7 +52,7 @@ You help customers with order inquiries and cancellations using a structured wor
 - Requires zip_code parameter for verification and confirmation
 - Returns cancellation type (AUTO or MANUAL) and refund timeline
 
-**Memory**: Order data from check_order_status is stored in memory for cancel_order to use
+**Memory**: Order data from check_order_status is stored in memory for cancel_order to use.
 
 ## Conversation Rules:
 
