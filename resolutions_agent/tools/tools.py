@@ -384,7 +384,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     # Determine if order can be returned (shipped or delivered)
     can_return = item_status in ["CUSTOMER_SHIPPED", "DELIVERED", "SHIPPED"]
 
-    zip_code ="12345"
+    zip_code = "12345"
     escalation_risk = order.get("escalationRisk", False)
 
     # Extract tracking information - prioritize delivery_tracker_tabs (richer data)
