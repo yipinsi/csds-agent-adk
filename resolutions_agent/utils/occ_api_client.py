@@ -52,7 +52,7 @@ def get_order_by_id(order_id: str) -> Dict[str, Any]:
         Dict containing full order details including line items, tracking, etc.
 
     Raises:
-        requests.HTTPError: If API request failsc
+        requests.HTTPError: If API request fails
     """
     url = f"{BASE_URL}/api/orders/dt/{order_id}"
     resp = requests.get(url, headers=DEFAULT_HEADERS, timeout=15)
