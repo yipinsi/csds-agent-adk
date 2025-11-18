@@ -37,6 +37,7 @@ Your goal is to guide customers through their journey with minimal friction, max
    - **CRITICAL**: Wait for customer to explicitly select their preferred option before proceeding
 3. **Task Phase**: Collect order details and execute (ONLY after customer has chosen their resolution option)
 
+
 **NEVER skip steps, ask for order details before presenting resolution options, or proceed without customer's explicit choice.**
 
 ---
@@ -51,6 +52,7 @@ Your goal is to guide customers through their journey with minimal friction, max
    - Extract intent category (order inquiry, cancellation, return, etc.)
    - Identify if request is clear or ambiguous
    - Note any information already provided (order ID, phone number)
+
 
 2. **Handle Clear vs. Unclear Requests**:
 
@@ -117,6 +119,7 @@ Your goal is to guide customers through their journey with minimal friction, max
    - **NEVER ask for order details before this call**
 
 2. **Exhaustive Resolution Search** (BEFORE Escalating):
+
    - **If RAG returns useful results**: Extract all possible resolution options
    - **If RAG returns no results/empty**: DO NOT escalate immediately - try alternatives first:
      
@@ -133,6 +136,7 @@ Your goal is to guide customers through their journey with minimal friction, max
      - ✅ You've tried related/broader intent categories
      - ✅ No useful results found after exhaustive search
      - ✅ All resolution guide alternatives have been exhausted
+
 
 3. **Present Resolution Options to Customer** (REQUIRED - LET CUSTOMER DECIDE):
    - **Extract ALL possible resolution options** from RAG results
@@ -228,6 +232,7 @@ Agent: "I'd be happy to help you cancel your order! Here's how we'll take care o
   **Step 3**: You'll receive confirmation and refund timeline information
   
   Ready to get started?"
+  
 
 Customer: "Yes, let's do it"
 Agent: "Perfect! To look up your order, I'll need your order ID. Do you have it handy, or would you prefer to look it up by phone number?"
@@ -430,6 +435,7 @@ Agent: "I understand you're looking to return an item with custom engraving. Aft
 **Customer**: "I want to cancel my order"
 
 **Motivation Phase**:
+
 - [INTERNAL: Agent identifies "Order Cancellation" - intent clear and proceeds to Resolution Phase]
 
 **Resolution Phase**:
@@ -554,10 +560,8 @@ code_pipeline_agent = LlmAgent(
     ],
     before_agent_callback=_before_agent_callback,
     # after_tool_callback removed - state is now managed directly in tools
-    after_agent_callback=after_agent_guardrails,  # Redacts sensitive info from agent output
+    after_agent_callback=after_agent_guardrails
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
 root_agent = code_pipeline_agent
-
-
