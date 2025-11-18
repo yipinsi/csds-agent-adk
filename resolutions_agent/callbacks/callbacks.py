@@ -45,10 +45,12 @@ def check_if_agent_should_run(
 
     # Inject or update search instructions into system message if available
     search_instructions = current_state.get('search_instructions')
-    if search_instructions and hasattr(callback_context, 'agent'):
+    agent = getattr(callback_context, 'agent', None)
+    if search_instructions and agent:
         # Store original instructions once (before any injection)
         if 'original_agent_instruction' not in current_state:
-            callback_context.state['original_agent_instruction'] = callback_context.agent.instruction
+            agent_instruction = getattr(agent, 'instruction', '')
+            callback_context.state['original_agent_instruction'] = agent_instruction
             logger.info('Stored original agent instructions')
 
         # Get the original (clean) instructions
@@ -82,7 +84,8 @@ Apply the patterns and policies from these examples to help the current customer
             enhanced_instructions = original_instructions + search_section
 
             # Update agent instructions
-            callback_context.agent.instruction = enhanced_instructions
+            if hasattr(agent, 'instruction'):
+                agent.instruction = enhanced_instructions
 
             # Track that we've injected this query
             callback_context.state['last_injected_query'] = current_search_query
@@ -141,6 +144,7 @@ def before_agent_guardrails(
     if unsafe_flag or heuristic_unsafe:
         return types.Content(
             parts=[
+                # type: ignore[call-arg] - text parameter exists but linter doesn't recognize it
                 types.Part(
                     text=(
                         "Your request appears to include sensitive information or an "
@@ -156,19 +160,90 @@ def before_agent_guardrails(
 
 
 def after_agent_guardrails(
-    callback_context: CallbackContext, content: types.Content
-) -> types.Content:
-    """Redact sensitive info from the agent's outgoing content."""
-    if not content or not getattr(content, 'parts', None):
-        return content
+    callback_context: CallbackContext,
+) -> types.Content | None:
+    """Redact sensitive info from the agent's outgoing content.
 
-    redacted_parts: list[types.Part] = []
-    parts = content.parts or []
-    for part in parts:
-        if getattr(part, 'text', None):
-            redacted_text = _redact_text(part.text or '')
-            redacted_parts.append(types.Part(text=redacted_text))
+    Extracts agent output from session events and redacts sensitive information.
+    Only returns redacted Content if changes occurred; otherwise returns None.
+    """
+    try:
+        # Extract agent output from session events
+        invocation_context = getattr(callback_context, '_invocation_context', None)
+        if not invocation_context:
+            logger.debug('No invocation context found, skipping redaction')
+            return None
+
+        session = getattr(invocation_context, 'session', None)
+        if not session:
+            logger.debug('No session found, skipping redaction')
+            return None
+
+        events = getattr(session, 'events', None)
+        if not events:
+            logger.debug('No events found, skipping redaction')
+            return None
+
+        # Find the final response or most recent agent text response
+        last_matching_event = None
+        target_event = None
+
+        for event in events:
+            # Check for final response first (preferred)
+            if getattr(event, 'is_final_response', False):
+                target_event = event
+                break
+
+            # Track most recent agent-authored event with text
+            if hasattr(event, 'author') and getattr(event.author, 'name', None):
+                author_name = event.author.name
+                if author_name and 'agent' in author_name.lower():
+                    if hasattr(event, 'content') and getattr(event.content, 'parts', None):
+                        text_parts = [
+                            p for p in event.content.parts
+                            if getattr(p, 'text', None)
+                        ]
+                        if text_parts:
+                            last_matching_event = event
+
+        # Use final response if found, otherwise use last matching event
+        selected_event = target_event or last_matching_event
+        if not selected_event:
+            logger.debug('No agent output event found, skipping redaction')
+            return None
+
+        content = getattr(selected_event, 'content', None)
+        if not content or not getattr(content, 'parts', None):
+            logger.debug('No content parts found, skipping redaction')
+            return None
+
+        # Redact sensitive information
+        parts = content.parts or []
+        redacted_parts: list[types.Part] = []
+        has_changes = False
+
+        for part in parts:
+            if getattr(part, 'text', None):
+                original_text = part.text or ''
+                redacted_text = _redact_text(original_text)
+                if redacted_text != original_text:
+                    has_changes = True
+                # type: ignore[call-arg] - text parameter exists but linter doesn't recognize it
+                redacted_parts.append(types.Part(text=redacted_text))
+            else:
+                redacted_parts.append(part)
+
+        # Only return redacted content if changes were made
+        if has_changes:
+            return types.Content(
+                parts=redacted_parts,
+                role=getattr(content, 'role', None) or 'model'
+            )
         else:
-            redacted_parts.append(part)
+            # No redaction needed, return None to allow original content
+            return None
 
-    return types.Content(parts=redacted_parts, role=content.role or 'model')
+    except Exception as e:
+        # If redaction fails, return None to preserve agent flow
+        logger.warning(f'Error during redaction: {e}, continuing without redaction')
+        return None

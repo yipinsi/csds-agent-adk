@@ -554,7 +554,7 @@ code_pipeline_agent = LlmAgent(
     ],
     before_agent_callback=_before_agent_callback,
     # after_tool_callback removed - state is now managed directly in tools
-    #after_agent_callback=after_agent_guardrails,    TODO: Temporarily disabled not compatible
+    after_agent_callback=after_agent_guardrails,  # Redacts sensitive info from agent output
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
