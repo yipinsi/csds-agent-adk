@@ -7,7 +7,6 @@ from resolutions_agent.tools.tools import (
     lookup_orders_by_phone,
     check_order_status,
     cancel_order,
-    search_stores_by_zipcode,
 )
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
