@@ -135,13 +135,16 @@ def call_adk_agent(user_utterance, user_id):
                                         full_response += part['text']
                             elif 'text' in data:
                                 full_response += data['text']
+                        else:
+                            logger.warning(f"Unexpected streaming data format: {data}")
                     except json.JSONDecodeError:
+                        logger.error("Failed to decode streaming line as JSON: " + line)
                         continue
             
             return {
                 "text": full_response if full_response else "NO_RESPONSE",
                 "session_id": actual_session_id
-            }
+            }, None
         
         else:
             error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
@@ -260,20 +263,19 @@ def query_agent():
         
         # Call the ADK Reasoning Engine API with proper session management
         adk_response, error = call_adk_agent(user_utterance, user_id)
-        
+        logger.info(f"ADK response: {adk_response}, error: {error}")
         if error:
             logger.error(f"ADK API error: {error}")
             return jsonify({
                 "error": "ADK API unavailable",
                 "details": error,
                 "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                "session_id": adk_response.session_id,
                 "status": "error"
             }), 503
         
         return jsonify({
-            "adk_response_text": adk_response.text,
-            "session_id": adk_response.session_id,
+            "adk_response_text": adk_response["text"],
+            "session_id": adk_response["session_id"],
             "status": "success"
         })
 
@@ -301,7 +303,7 @@ def webhook():
     adk_session_id = ""
 
     # Call the ADK Reasoning Engine API with proper session management
-    #adk_response, error = call_adk_agent(user_utterance, user_id)
+    adk_response, error = call_adk_agent(user_utterance, session_name)
     response = "hello from webhook"
     webhook_response = {
         # This is the message Dialogflow CX will speak/display to the user
@@ -309,7 +311,7 @@ def webhook():
             "messages": [
                 {
                     "text": {
-                        "text": [response]
+                        "text": [ adk_response["text"] if error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
                     }
                 }
             ]
@@ -319,7 +321,8 @@ def webhook():
             "session": session_name, # Required: must send back the original session name
             "parameters": {
                 # You can also update or delete existing parameters here
-                "adk_session_id": adk_session_id # Sending it back confirms it for the next step
+                "adk_session_id": adk_session_id, # Sending it back confirms it for the next step
+                "adk_error": error if error is not None else None
             }
         }
     }
