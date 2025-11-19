@@ -237,9 +237,6 @@ def health_check():
 
 @app.route('/query_agent', methods=['POST'])
 def query_agent():
-    # Initialize Vertex AI lazily on first request
-    initialize_vertex_ai()
-    
     if not ADK_AGENT_APP:
         error_response = {
             "error": "ADK Agent not available",
@@ -304,14 +301,15 @@ def webhook():
 
     # Call the ADK Reasoning Engine API with proper session management
     adk_response, error = call_adk_agent(user_utterance, session_name)
-    response = "hello from webhook"
+    logger.info(f"ADK response: {adk_response}, error: {error}")
+
     webhook_response = {
         # This is the message Dialogflow CX will speak/display to the user
         "fulfillment_response": {
             "messages": [
                 {
                     "text": {
-                        "text": [ adk_response["text"] if error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
+                        "text": [ adk_response["text"] if adk_response and error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
                     }
                 }
             ]
@@ -337,6 +335,10 @@ def root():
         "status": "running",
         "endpoints": ["/health", "/query_agent"]
     })
+
+# Initialize Vertex AI when module is imported (for Cloud Run/Gunicorn)
+logger.info("Initializing Vertex AI at module import...")
+initialize_vertex_ai()
 
 if __name__ == '__main__':
     # Cloud Run requires binding to 0.0.0.0 and using the $PORT env var
