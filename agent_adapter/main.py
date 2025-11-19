@@ -73,7 +73,7 @@ def get_access_token():
         logger.error(f"Failed to get access token: {e}")
         return None
 
-def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
+def call_adk_agent(user_utterance, user_id):
     """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
     try:
         # Check if ADK agent is initialized
@@ -91,7 +91,7 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
         resource_id = ADK_AGENT_APP["resource_id"]
         
         # Ensure session exists and get the actual session ID to use
-        actual_session_id = ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id)
+        actual_session_id = ensure_session_exists(user_id, access_token, project, location, resource_id)
         if not actual_session_id:
             return None, f"Failed to create or find session for user {user_id}"
         
@@ -138,7 +138,11 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
                     except json.JSONDecodeError:
                         continue
             
-            return full_response if full_response else "Response received but no text content found", None
+            return {
+                "text": full_response if full_response else "NO_RESPONSE",
+                "session_id": actual_session_id
+            }
+        
         else:
             error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
             logger.error(error_msg)
@@ -154,7 +158,7 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
         return None, error_msg
 
 
-def ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id):
+def ensure_session_exists(user_id, access_token, project, location, resource_id):
     """Ensure that a session exists for the user, create it if it doesn't exist"""
     try:
         # First try to list sessions for the user to see what exists
@@ -248,16 +252,14 @@ def query_agent():
 
         # Extract required data from Dialogflow CX request
         user_utterance = data.get('user_utterance') 
-        dialogflow_session_id = data.get('session_id')
-        user_id = data.get('user_id')
+        user_id = data.get('session_id')
         
-        if not all([user_utterance, dialogflow_session_id, user_id]):
-            return jsonify({"error": "Missing required fields (user_utterance, session_id, user_id)"}), 400
-
-        logger.info(f"Processing query for user {user_id}, session {dialogflow_session_id}")
+        if not all([user_utterance, user_id]):
+            return jsonify({"error": "Missing required fields (user_utterance, user_id)"}), 400
+        logger.info(f"Processing query for user {user_id}")
         
         # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = call_adk_agent(user_utterance, dialogflow_session_id, user_id)
+        adk_response, error = call_adk_agent(user_utterance, user_id)
         
         if error:
             logger.error(f"ADK API error: {error}")
@@ -265,13 +267,13 @@ def query_agent():
                 "error": "ADK API unavailable",
                 "details": error,
                 "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                "session_id": dialogflow_session_id,
+                "session_id": adk_response.session_id,
                 "status": "error"
             }), 503
         
         return jsonify({
-            "adk_response_text": adk_response,
-            "session_id": dialogflow_session_id,
+            "adk_response_text": adk_response.text,
+            "session_id": adk_response.session_id,
             "status": "success"
         })
 
@@ -281,6 +283,48 @@ def query_agent():
             "error": "Internal server error",
             "adk_response_text": "I encountered an error processing your request. Please try again."
         }), 500
+    
+@app.route('/webhook', methods=['POST'])
+def webhook():
+    # This endpoint can be used for Dialogflow CX webhook integration
+    data = request.get_json(silent=True, force=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON body"}), 400
+    tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
+    session_info = data.get("sessionInfo", {})
+    session_params = session_info.get("parameters", {})
+    session_id = session_info.get("session", "")
+
+    session_name =session_id.split('/')[-1]  # Extract session name from full path
+    user_utterance = data.get("text", "")
+    logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
+    adk_session_id = ""
+
+    # Call the ADK Reasoning Engine API with proper session management
+    #adk_response, error = call_adk_agent(user_utterance, user_id)
+    response = "hello from webhook"
+    webhook_response = {
+        # This is the message Dialogflow CX will speak/display to the user
+        "fulfillment_response": {
+            "messages": [
+                {
+                    "text": {
+                        "text": [response]
+                    }
+                }
+            ]
+        },
+        # This updates session parameters for use in subsequent steps/pages
+        "session_info": {
+            "session": session_name, # Required: must send back the original session name
+            "parameters": {
+                # You can also update or delete existing parameters here
+                "adk_session_id": adk_session_id # Sending it back confirms it for the next step
+            }
+        }
+    }
+
+    return jsonify(webhook_response)
 
 @app.route('/', methods=['GET'])
 def root():
