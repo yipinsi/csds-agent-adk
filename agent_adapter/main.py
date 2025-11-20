@@ -319,7 +319,7 @@ def webhook():
             "session": session_name, # Required: must send back the original session name
             "parameters": {
                 # You can also update or delete existing parameters here
-                "adk_session_id": adk_session_id, # Sending it back confirms it for the next step
+                "adk_session_id": adk_response["session_id"] if adk_response else None,
                 "adk_error": error if error is not None else None
             }
         }
