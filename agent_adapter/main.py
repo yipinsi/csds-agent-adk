@@ -294,37 +294,43 @@ def webhook():
     session_params = session_info.get("parameters", {})
     session_id = session_info.get("session", "")
 
-    session_name =session_id.split('/')[-1]  # Extract session name from full path
-    user_utterance = data.get("text", "")
-    logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
-    # Call the ADK Reasoning Engine API with proper session management
-    adk_response, error = call_adk_agent(user_utterance, session_name)
-    logger.info(f"ADK response: {adk_response}, error: {error}")
+    try:
+        session_name =session_id.split('/')[-1]  # Extract session name from full path
+        user_utterance = data.get("text", "")
+        logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
+        # Call the ADK Reasoning Engine API with proper session management
+        adk_response, error = call_adk_agent(user_utterance, session_name)
+        logger.info(f"ADK response: {adk_response}, error: {error}")
 
-    webhook_response = {
-        # This is the message Dialogflow CX will speak/display to the user
-        "fulfillment_response": {
-            "messages": [
-                {
-                    "text": {
-                        "text": [ adk_response["text"] if adk_response and error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
+        webhook_response = {
+            # This is the message Dialogflow CX will speak/display to the user
+            "fulfillment_response": {
+                "messages": [
+                    {
+                        "text": {
+                            "text": [ adk_response["text"] if adk_response and error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
+                        }
                     }
+                ]
+            },
+            # This updates session parameters for use in subsequent steps/pages
+            "session_info": {
+                "session": session_name, # Required: must send back the original session name
+                "parameters": {
+                    # You can also update or delete existing parameters here
+                    "adk_session_id": adk_response["session_id"] if adk_response else None,
+                    "adk_error": error if error is not None else None
                 }
-            ]
-        },
-        # This updates session parameters for use in subsequent steps/pages
-        "session_info": {
-            "session": session_name, # Required: must send back the original session name
-            "parameters": {
-                # You can also update or delete existing parameters here
-                "adk_session_id": adk_response["session_id"] if adk_response else None,
-                "adk_error": error if error is not None else None
             }
         }
-    }
 
-    return jsonify(webhook_response)
-
+        return jsonify(webhook_response)
+    except Exception as e:
+        logger.error(f"Unhandled exception during query: {e}")
+        return jsonify({
+            "error": "Internal server error",
+        }), 500
+    
 @app.route('/', methods=['GET'])
 def root():
     """Root endpoint for basic connectivity check"""
