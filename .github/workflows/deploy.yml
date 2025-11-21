@@ -28,7 +28,12 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    environment: ${{ inputs.env || 'dv' }}      
+    environment: ${{ inputs.env || 'dv' }}    
+    env:
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
+            
     strategy:
       matrix:
         python-version: ['3.12']
