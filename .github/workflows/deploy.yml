@@ -4,14 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       env:
-        description: "Env name {dev/stage/prod}"
-        default: "dev"
+        description: "Env name {dv/st/pr}"
+        default: "dv"
         options:
-          - dev
-          - stage
-          - prod
+          - dv
+          - st
+          - pr
         required: true
         type: choice
+  push:
+    branches:
+      - main
+      - develop
+      - CCXCHAT-2288
 
 concurrency:
   group: deploy-develop
@@ -23,12 +28,20 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    environment: ${{ inputs.env }}      
+    environment: ${{ inputs.env || 'dv' }}      
     strategy:
       matrix:
         python-version: ['3.12']
     
     steps:
+      - name: Set environment variable
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "DEPLOY_ENV=dv" >> $GITHUB_ENV
+          else
+            echo "DEPLOY_ENV=${{ inputs.env }}" >> $GITHUB_ENV
+          fi
+          
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -71,5 +84,5 @@ jobs:
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          make backend ARGS="--project=1038850785679 --location=us-central1"
+          make backend ARGS="--project=103885078${{ vars.PROJECT_NUMBER }}5679 --location=us-central1"
           
