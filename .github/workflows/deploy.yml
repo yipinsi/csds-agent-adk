@@ -33,7 +33,7 @@ jobs:
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
       PROJECT_ID: ${{ vars.PROJECT_ID }}
       SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
-            
+
     strategy:
       matrix:
         python-version: ['3.12']
@@ -89,5 +89,5 @@ jobs:
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          make backend ARGS="--project=103885078${{ vars.PROJECT_NUMBER }}5679 --location=us-central1"
+          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1"
           

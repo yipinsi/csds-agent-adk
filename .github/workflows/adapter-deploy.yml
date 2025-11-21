@@ -56,5 +56,5 @@ jobs:
       - name: Deploy to Vertex AI Agent Engine
         run: |
           cd agent_adapter
-          make backend ARGS="--project=${{ vars.PROJECT_NUMBER }} --location=us-central1"
+          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1"
           
