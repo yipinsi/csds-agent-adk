@@ -1,9 +1,17 @@
-name: Develop Branch CI
+name: Deploy Branch CI
 
 on:
-  push:
-    branches:
-      - develop
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Env name {dev/stage/prod}"
+        default: "dev"
+        options:
+          - dev
+          - stage
+          - prod
+        required: true
+        type: choice
 
 concurrency:
   group: deploy-develop
@@ -15,6 +23,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    environment: ${{ inputs.env }}      
     strategy:
       matrix:
         python-version: ['3.12']
@@ -50,10 +59,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --dev
 
-      - name: Authenticate to Google Cloud as dev
+      - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-            credentials_json: ${{ env.GCS_CREDS_DEV }}           
+          workload_identity_provider: 'projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/one-thd'
+          service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.PROJECT_ID }}
+          
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
       
