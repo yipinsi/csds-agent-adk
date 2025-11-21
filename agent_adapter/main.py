@@ -297,8 +297,6 @@ def webhook():
     session_name =session_id.split('/')[-1]  # Extract session name from full path
     user_utterance = data.get("text", "")
     logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
-    adk_session_id = ""
-
     # Call the ADK Reasoning Engine API with proper session management
     adk_response, error = call_adk_agent(user_utterance, session_name)
     logger.info(f"ADK response: {adk_response}, error: {error}")
