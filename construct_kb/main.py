@@ -1,33 +1,62 @@
 """Create a RAG Corpus, Import Files, and Generate a response."""
 
-from utils.upload_to_gcs import upload_json_file_to_gcs
-from utils.vertexai_rag_utils import (
-    _retrieve_response,
-    create_rag_corpus,
-    import_files_to_rag_corpus,
-)
+import argparse
+from .ds_util import process_documents
 
-if __name__ == '__main__':
-    # upload a JSON file to GCS
-    project_id = 'hd-contactctr-dev'
-    bucket_name = 'csds-resolutions-bot-dev'
-    source_file_path = 'construct_kb/data/llm_full_knowledge_base.json'
-    destination_blob_name = 'data/llm_full_knowledge_base.json'
 
-    upload_json_file_to_gcs(
-        project_id, bucket_name, source_file_path, destination_blob_name
+def main():
+    parser = argparse.ArgumentParser(
+        description='Import documents into Google Cloud Discovery Engine data store'
+    )
+    parser.add_argument(
+        '--bucket-name',
+        type=str,
+        required=True,
+        help='GCS bucket name containing the documents'
+    )
+    parser.add_argument(
+        '--project',
+        type=str,
+        required=True,
+        help='Google Cloud project ID'
+    )
+    parser.add_argument(
+        '--location',
+        type=str,
+        default='global',
+        help='Location for the Discovery Engine (default: global)'
+    )
+    parser.add_argument(
+        '--data-store-id',
+        type=str,
+        required=True,
+        help='Discovery Engine data store ID'
+    )
+    parser.add_argument(
+        '--sync-type',
+        type=str,
+        choices=['FULL', 'INCREMENTAL', 'full', 'incremental'],
+        default='INCREMENTAL',
+        help='Synchronization mode: FULL or INCREMENTAL (default: INCREMENTAL)'
+    )
+    parser.add_argument(
+        '--structured',
+        action='store_true',
+        default=False,
+        help='Flag to indicate if documents are structured (CSV format)'
+    )
+    
+    args = parser.parse_args()
+    
+    process_documents(
+        bucket_name=args.bucket_name,
+        project=args.project,
+        location=args.location,
+        data_store_id=args.data_store_id,
+        sync_type=args.sync_type,
+        structured=args.structured
     )
 
-    # create a RAG corpus
-    display_name = 'csds-resolutions-bot-dev'
-    embedding_model = 'publishers/google/models/text-embedding-005'
-    rag_corpus = create_rag_corpus(project_id, display_name, embedding_model)
-    print(f'RAG Corpus created: {rag_corpus.name}')
-    # import files to the RAG corpus
-    paths = [f'gs://{bucket_name}/{destination_blob_name}']
-    import_files_to_rag_corpus(rag_corpus, paths)
-    print(f'Files imported to RAG Corpus: {rag_corpus.name}')
 
-    # retrieve a response
-    response = _retrieve_response(rag_corpus)
-    print(f'Response: {response}')
+if __name__ == '__main__':
+    main()

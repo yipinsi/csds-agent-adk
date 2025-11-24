@@ -1,0 +1,4 @@
+google-cloud-discoveryengine
+google-cloud-aiplatform
+google-cloud-storage
+google-api-core
