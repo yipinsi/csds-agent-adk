@@ -35,14 +35,14 @@ def main():
     parser.add_argument(
         '--sync-type',
         type=str,
-        choices=['FULL', 'INCREMENTAL', 'full', 'incremental'],
+        choices=['FULL', 'INCREMENTAL'],
         default='INCREMENTAL',
         help='Synchronization mode: FULL or INCREMENTAL (default: INCREMENTAL)'
     )
     parser.add_argument(
         '--structured',
         action='store_true',
-        default=False,
+        default=True,
         help='Flag to indicate if documents are structured (CSV format)'
     )
     
