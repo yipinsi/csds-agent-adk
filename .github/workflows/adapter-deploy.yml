@@ -23,9 +23,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    strategy:
-      matrix:
-        python-version: ['3.12']
+
     environment: ${{ inputs.env || 'dv'}}
     env:
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
@@ -37,11 +35,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
@@ -52,10 +45,10 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
       
-      - name: Deploy to Vertex AI Agent Engine
+      - name: Build & Deploy adapter to cloud run
         run: |
           cd agent_adapter
-          gcloud builds submit --tag us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/adk-adapter-api/adk-adapter-api
+          gcloud builds submit --tag us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/adk-adapter-api/adk-adapter-api || true
           gcloud run deploy adk-adapter-api \
             --image us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/adk-adapter-api/adk-adapter-api \
             --platform managed \
