@@ -1,18 +1,15 @@
 {
-    "dev": {
-        "ds_id":"adk_policies_schema",
+    "dv": {
         "gcs":"data_adk_policies_dev",
         "project":"np-contactctrapps-dev",
         "structured": true
     },
-    "stage": {
-        "ds_id":"adk_policies_schema",
+    "st": {
         "gcs":"data_adk_policies_stage",
         "project":"st-hd-contactcenter",
         "structured": true
     },
-    "prod": {
-        "ds_id":"adk_policies_schema",
+    "pr": {
         "gcs":"data_adk_policies_prod",
         "project":"pr-hd-contactcenter",
         "structured": true
