@@ -4,6 +4,43 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Pyright](https://img.shields.io/badge/Pyright-enabled-brightgreen)](https://github.com/microsoft/pyright)
 
+# System Overview
+
+This diagram shows the architecture of the CSDS Resolutions Bot system.
+
+```mermaid
+graph LR
+    %% Legend
+    subgraph Legend [" "]
+        L1[as-is/existing]:::existing
+        L2[New]:::new  
+        L3[Removed]:::removed
+        L4[External/Out of scope]:::external
+    end
+
+    %% Main Architecture Flow
+    subgraph VPC ["np-contactctrapps-dev @ VPC internal"]
+        Sprinklr[Sprinklr]:::external
+        DialogflowCX[Dialogflow CX Agent]:::existing
+        AgentAdapter[agent-adapter]:::new
+        ResolutionsAgent[resolutions agent<br/>adk]:::new
+        TranscriptsDB[(transcripts datastore)]:::new
+        
+        Sprinklr <-.-> DialogflowCX
+        DialogflowCX --> AgentAdapter
+        AgentAdapter --> ResolutionsAgent
+        ResolutionsAgent --> TranscriptsDB
+    end
+
+    %% Styling
+    classDef existing fill:#dae8fc,stroke:#6c8ebf
+    classDef new fill:#d5e8d4,stroke:#82b366
+    classDef removed fill:#f8cecc,stroke:#b85450
+    classDef external fill:#ffe6cc,stroke:#d79b00
+    
+    %% VPC styling
+    style VPC fill:#f9f9f9,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5
+```
 
 ## How to contribute
 

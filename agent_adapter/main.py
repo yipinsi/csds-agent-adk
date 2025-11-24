@@ -2,6 +2,7 @@ import os
 import json
 import logging
 import requests
+from typing import Dict, Any, Optional, Tuple, Callable
 from flask import Flask, request, jsonify
 from google.auth import default
 from google.auth.transport.requests import Request
@@ -73,7 +74,7 @@ def get_access_token():
         logger.error(f"Failed to get access token: {e}")
         return None
 
-def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
+def call_adk_agent(user_utterance, user_id):
     """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
     try:
         # Check if ADK agent is initialized
@@ -91,7 +92,7 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
         resource_id = ADK_AGENT_APP["resource_id"]
         
         # Ensure session exists and get the actual session ID to use
-        actual_session_id = ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id)
+        actual_session_id = ensure_session_exists(user_id, access_token, project, location, resource_id)
         if not actual_session_id:
             return None, f"Failed to create or find session for user {user_id}"
         
@@ -135,10 +136,17 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
                                         full_response += part['text']
                             elif 'text' in data:
                                 full_response += data['text']
+                        else:
+                            logger.warning(f"Unexpected streaming data format: {data}")
                     except json.JSONDecodeError:
+                        logger.error("Failed to decode streaming line as JSON: " + line)
                         continue
             
-            return full_response if full_response else "Response received but no text content found", None
+            return {
+                "text": full_response if full_response else "NO_RESPONSE",
+                "session_id": actual_session_id
+            }, None
+        
         else:
             error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
             logger.error(error_msg)
@@ -154,7 +162,7 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
         return None, error_msg
 
 
-def ensure_session_exists(user_id, dialogflow_session_id, access_token, project, location, resource_id):
+def ensure_session_exists(user_id, access_token, project, location, resource_id):
     """Ensure that a session exists for the user, create it if it doesn't exist"""
     try:
         # First try to list sessions for the user to see what exists
@@ -215,6 +223,22 @@ def ensure_session_exists(user_id, dialogflow_session_id, access_token, project,
         logger.error(f"Error ensuring session exists: {e}")
         return None
 
+# Validation 
+from functools import wraps
+def ensure_json_body() -> Callable:
+    """Decorator that validates JSON body and passes it as first argument to the decorated function"""
+    def decorator(f: Callable) -> Callable:
+        @wraps(f)
+        def decorated_function(*args: Any, **kwargs: Any) -> Any:
+            data = request.get_json(silent=True) # (2) No force=True used
+            if not data:
+                return jsonify({"error": "Invalid JSON"}), 400 # (3) Explicitly handles parsing failure
+            # Add validation logic here
+            # Pass validated JSON data as first argument to the decorated function
+            return f(data, *args, **kwargs)
+        return decorated_function
+    return decorator
+
 # --- Health Check Endpoint ---
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -229,10 +253,8 @@ def health_check():
 # --- Session Management & Query Logic ---
 
 @app.route('/query_agent', methods=['POST'])
-def query_agent():
-    # Initialize Vertex AI lazily on first request
-    initialize_vertex_ai()
-    
+@ensure_json_body()
+def query_agent(data: Dict[str, Any]):
     if not ADK_AGENT_APP:
         error_response = {
             "error": "ADK Agent not available",
@@ -242,36 +264,29 @@ def query_agent():
         return jsonify(error_response), 503
 
     try:
-        data = request.get_json(silent=True)
-        if not data:
-            return jsonify({"error": "Invalid JSON body"}), 400
-
         # Extract required data from Dialogflow CX request
         user_utterance = data.get('user_utterance') 
-        dialogflow_session_id = data.get('session_id')
-        user_id = data.get('user_id')
+        user_id = data.get('session_id')
         
-        if not all([user_utterance, dialogflow_session_id, user_id]):
-            return jsonify({"error": "Missing required fields (user_utterance, session_id, user_id)"}), 400
-
-        logger.info(f"Processing query for user {user_id}, session {dialogflow_session_id}")
+        if not all([user_utterance, user_id]):
+            return jsonify({"error": "Missing required fields (user_utterance, user_id)"}), 400
+        logger.info(f"Processing query for user {user_id}")
         
         # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = call_adk_agent(user_utterance, dialogflow_session_id, user_id)
-        
+        adk_response, error = call_adk_agent(user_utterance, user_id)
+        logger.info(f"ADK response: {adk_response}, error: {error}")
         if error:
             logger.error(f"ADK API error: {error}")
             return jsonify({
                 "error": "ADK API unavailable",
                 "details": error,
                 "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                "session_id": dialogflow_session_id,
                 "status": "error"
             }), 503
         
         return jsonify({
-            "adk_response_text": adk_response,
-            "session_id": dialogflow_session_id,
+            "adk_response_text": adk_response["text"],
+            "session_id": adk_response["session_id"],
             "status": "success"
         })
 
@@ -281,7 +296,55 @@ def query_agent():
             "error": "Internal server error",
             "adk_response_text": "I encountered an error processing your request. Please try again."
         }), 500
+    
+@app.route('/webhook', methods=['POST'])
+@ensure_json_body()
+def webhook(data: Dict[str, Any]):
+    # This endpoint can be used for Dialogflow CX webhook integration
+    if not data:
+        return jsonify({"error": "Invalid JSON body"}), 400
+    tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
+    session_info = data.get("sessionInfo", {})
+    session_params = session_info.get("parameters", {})
+    session_id = session_info.get("session", "")
 
+    try:
+        session_name =session_id.split('/')[-1]  # Extract session name from full path
+        user_utterance = data.get("text", "")
+        logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
+        # Call the ADK Reasoning Engine API with proper session management
+        adk_response, error = call_adk_agent(user_utterance, session_name)
+        logger.info(f"ADK response: {adk_response}, error: {error}")
+
+        webhook_response = {
+            # This is the message Dialogflow CX will speak/display to the user
+            "fulfillment_response": {
+                "messages": [
+                    {
+                        "text": {
+                            "text": [ adk_response["text"] if adk_response and error is None else "I apologize, but I'm having trouble processing your request right now. Please try again later."]
+                        }
+                    }
+                ]
+            },
+            # This updates session parameters for use in subsequent steps/pages
+            "session_info": {
+                "session": session_name, # Required: must send back the original session name
+                "parameters": {
+                    # You can also update or delete existing parameters here
+                    "adk_session_id": adk_response["session_id"] if adk_response else None,
+                    "adk_error": error if error is not None else None
+                }
+            }
+        }
+
+        return jsonify(webhook_response)
+    except Exception as e:
+        logger.error(f"Unhandled exception during query: {e}")
+        return jsonify({
+            "error": "Internal server error",
+        }), 500
+    
 @app.route('/', methods=['GET'])
 def root():
     """Root endpoint for basic connectivity check"""
@@ -290,6 +353,10 @@ def root():
         "status": "running",
         "endpoints": ["/health", "/query_agent"]
     })
+
+# Initialize Vertex AI when module is imported (for Cloud Run/Gunicorn)
+logger.info("Initializing Vertex AI at module import...")
+initialize_vertex_ai()
 
 if __name__ == '__main__':
     # Cloud Run requires binding to 0.0.0.0 and using the $PORT env var
