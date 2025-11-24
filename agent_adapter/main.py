@@ -286,7 +286,7 @@ def query_agent():
 @app.route('/webhook', methods=['POST'])
 def webhook():
     # This endpoint can be used for Dialogflow CX webhook integration
-    data = request.get_json(silent=True, force=True)
+    data = request.get_json(silent=True)
     if not data:
         return jsonify({"error": "Invalid JSON body"}), 400
     tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
