@@ -1,4 +1,4 @@
-name: Deploy Branch CI
+name: Deploy ADK agent engine
 
 on:
   workflow_dispatch:
@@ -60,19 +60,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           
-      - name: Import Vault Secrets
-        uses: hashicorp/vault-action@v3.0.0
-        with:
-          url: https://read.vault-llc.homedepot.com/
-          namespace: merch-it/llc-merch-it-p1
-          role: ghactions-ccxchatbot-093215
-          method: jwt
-          exportEnv: true
-          secrets: |
-              kvv2/data/ccxchatbot-093215/cicd dv | GCS_CREDS_DEV;
-              kvv2/data/ccxchatbot-093215/cicd st | GCS_CREDS_STAGE;
-              kvv2/data/ccxchatbot-093215/cicd pr | GCS_CREDS_PROD;
-
       - name: Install dependencies
         run: uv sync --all-extras --dev
 
