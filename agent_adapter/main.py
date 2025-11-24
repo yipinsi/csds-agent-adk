@@ -2,6 +2,7 @@ import os
 import json
 import logging
 import requests
+from typing import Dict, Any, Optional, Tuple, Callable
 from flask import Flask, request, jsonify
 from google.auth import default
 from google.auth.transport.requests import Request
@@ -222,6 +223,22 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
         logger.error(f"Error ensuring session exists: {e}")
         return None
 
+# Validation 
+from functools import wraps
+def ensure_json_body() -> Callable:
+    """Decorator that validates JSON body and passes it as first argument to the decorated function"""
+    def decorator(f: Callable) -> Callable:
+        @wraps(f)
+        def decorated_function(*args: Any, **kwargs: Any) -> Any:
+            data = request.get_json(silent=True) # (2) No force=True used
+            if not data:
+                return jsonify({"error": "Invalid JSON"}), 400 # (3) Explicitly handles parsing failure
+            # Add validation logic here
+            # Pass validated JSON data as first argument to the decorated function
+            return f(data, *args, **kwargs)
+        return decorated_function
+    return decorator
+
 # --- Health Check Endpoint ---
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -236,7 +253,8 @@ def health_check():
 # --- Session Management & Query Logic ---
 
 @app.route('/query_agent', methods=['POST'])
-def query_agent():
+@ensure_json_body()
+def query_agent(data: Dict[str, Any]):
     if not ADK_AGENT_APP:
         error_response = {
             "error": "ADK Agent not available",
@@ -246,10 +264,6 @@ def query_agent():
         return jsonify(error_response), 503
 
     try:
-        data = request.get_json(silent=True)
-        if not data:
-            return jsonify({"error": "Invalid JSON body"}), 400
-
         # Extract required data from Dialogflow CX request
         user_utterance = data.get('user_utterance') 
         user_id = data.get('session_id')
@@ -284,9 +298,9 @@ def query_agent():
         }), 500
     
 @app.route('/webhook', methods=['POST'])
-def webhook():
+@ensure_json_body()
+def webhook(data: Dict[str, Any]):
     # This endpoint can be used for Dialogflow CX webhook integration
-    data = request.get_json(silent=True)
     if not data:
         return jsonify({"error": "Invalid JSON body"}), 400
     tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
