@@ -1,0 +1,17 @@
+{
+    "dev": {
+        "gcs":"ccxab_faq_datasource_dev",
+        "project":"hd-contactctr-dev",
+        "structured": true
+    },
+    "stage": {
+        "gcs":"ccxab_faq_datasource_stage",
+        "project":"hd-contactctr-stage",
+        "structured": true
+    },
+    "prod": {
+        "gcs":"ccxab_faq_datasource_prod",
+        "project":"hd-contactctr-prod",
+        "structured": true
+    }
+}
