@@ -1,8 +1,20 @@
-name: Develop Branch CI
+name: Deploy Branch CI
 
 on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Env name {dv/st/pr}"
+        default: "dv"
+        options:
+          - dv
+          - st
+          - pr
+        required: true
+        type: choice
   push:
     branches:
+      - main
       - develop
 
 concurrency:
@@ -15,11 +27,25 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    environment: ${{ inputs.env || 'dv' }}    
+    env:
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
+
     strategy:
       matrix:
         python-version: ['3.12']
     
     steps:
+      - name: Set environment variable
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "DEPLOY_ENV=dv" >> $GITHUB_ENV
+          else
+            echo "DEPLOY_ENV=${{ inputs.env }}" >> $GITHUB_ENV
+          fi
+          
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -50,14 +76,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --dev
 
-      - name: Authenticate to Google Cloud as dev
+      - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-            credentials_json: ${{ env.GCS_CREDS_DEV }}           
+          workload_identity_provider: 'projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/one-thd'
+          service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.PROJECT_ID }}
+          
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          make backend ARGS="--project=1038850785679 --location=us-central1"
+          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1"
           

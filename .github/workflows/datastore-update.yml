@@ -1,0 +1,69 @@
+name: Datastore update
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Env name {dv/st/pr}"
+        default: "dv"
+        options:
+          - dv
+          - st
+          - pr
+        required: true
+        type: choice
+
+concurrency:
+  group: deploy-ds-develop
+  cancel-in-progress: true
+
+jobs:
+  agent-engine-deploy:
+    runs-on: one-thd-gcp
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      matrix:
+        python-version: ['3.12']
+    environment: ${{ inputs.env || 'dv'}}
+    env:
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
+      SVC_SA_EMAIL: ${{ vars.SVC_SA_EMAIL }}
+      AGENT_RESOURCE_ID: ${{ vars.AGENT_RESOURCE_ID }}
+      DATA_STORE_ID: ${{ vars.DATA_STORE_ID }}
+      BUCKET_NAME: ${{ vars.BUCKET_NAME }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/one-thd'
+          service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      
+      - name: Copy data files to GCS bucket
+        run: |
+          gsutil -m cp transcripts_ds/data/* gs://${{ env.BUCKET_NAME }}/
+      
+      - name: Update Data Store by processing transcripts
+        run: |
+          cd transcripts_ds
+          pip install -r requirements.txt
+          python main.py --bucket-name ${{ env.BUCKET_NAME }} --project ${{ env.PROJECT_ID }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL --structured
+          
