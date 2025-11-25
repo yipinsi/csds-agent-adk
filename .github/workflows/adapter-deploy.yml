@@ -48,12 +48,12 @@ jobs:
       - name: Build adapter image
         working-directory: agent_adapter
         run: |
-          gcloud builds submit --tag us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/adk-adapter-api/adk-adapter-api || true
+          gcloud builds submit --tag us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/ccxchatbot-dataflow/adk-adapter-api || true
       
       - name: Deploy adapter to Cloud Run
         run: |
           gcloud run deploy adk-adapter-api \
-            --image us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/adk-adapter-api/adk-adapter-api \
+            --image us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/ccxchatbot-dataflow/adk-adapter-api \
             --platform managed \
             --region us-central1 \
             --allow-unauthenticated \
