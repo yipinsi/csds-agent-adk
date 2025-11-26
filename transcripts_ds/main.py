@@ -2,9 +2,8 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
-from .ds_util import process_documents
+from transcripts_ds.ds_util import process_documents
 
 
 def load_config(env: str) -> dict:
