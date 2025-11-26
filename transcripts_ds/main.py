@@ -87,11 +87,20 @@ def document_load(project_id: str, location:str, data_store_id:str, gcs_uris:lis
     print(response)
     print(metadata)
 
-def process_documents(bucket_name:str, project:str, location:str, data_store_id:str, sync_type:str, structured:bool = True):
+def get_bucket_path(gcs_path:str):
+    if '/' in gcs_path:
+        parts = gcs_path.split('/')
+        return parts[0], '/'.join(parts[1:])
+    return gcs_path, None
+
+def process_documents(gcs_path:str, project:str, location:str, data_store_id:str, sync_type:str, structured:bool = True):
     storage_client = storage.Client()
-    bucket = storage_client.bucket(bucket_name)
+    bucket_name_only, file_path = get_bucket_path(gcs_path)
+    bucket = storage_client.bucket(bucket_name_only)
     file_blobs = get_existing_bucket_blobs(bucket)
     files = [re.sub(r'\/\d+$','', b.id) for b in file_blobs]
+    if file_path:
+        files = [f for f in files if f.startswith(file_path)]
     gcs_uris = [f'gs://{file_name}' for file_name in files]
     document_load(project, location, data_store_id, gcs_uris, sync_type, structured)
 
