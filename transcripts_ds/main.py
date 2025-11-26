@@ -168,7 +168,7 @@ def main():
     # Validate required parameters
 
     process_documents(
-        bucket_name=bucket_name,
+        gcs_path=bucket_name,
         project=project,
         location=args.location,
         data_store_id=args.data_store_id,
