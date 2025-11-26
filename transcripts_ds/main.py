@@ -67,8 +67,6 @@ def document_load(project_id: str, location:str, data_store_id:str, gcs_uris:lis
             input_uris=gcs_uris,
             data_schema="custom" if structured else "document",
         ),
-        # TODO this should be provided by the file
-        auto_generate_ids=True if structured else False,
         # Options: `FULL`, `INCREMENTAL`
         reconciliation_mode=get_type_from_str(sync_type),
     )
