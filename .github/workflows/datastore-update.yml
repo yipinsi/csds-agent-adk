@@ -54,7 +54,6 @@ jobs:
       
       - name: Copy data files to GCS bucket
         run: |
-          gsutil ls ${{ env.GCS_PATH }} || gsutil mkdir ${{ env.GCS_PATH }}
           gsutil -m cp transcripts_ds/data/* ${{ env.GCS_PATH }}
       
       - name: Update Data Store by processing transcripts
