@@ -26,7 +26,7 @@ def main():
     parser.add_argument(
         '--env',
         type=str,
-        choices=['dev', 'stage', 'prod'],
+        choices=['dv', 'st', 'pr'],
         help='Environment to use (loads config from conf.json). If provided, overrides individual parameters.'
     )
     parser.add_argument(
