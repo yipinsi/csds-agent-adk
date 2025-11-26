@@ -137,8 +137,24 @@ def call_adk_agent(user_utterance, dialogflow_session_id, user_id):
                                 full_response += data['text']
                     except json.JSONDecodeError:
                         continue
-            
-            return full_response if full_response else "Response received but no text content found", None
+
+            # Detect conversation signals
+            signal = "continue"
+            if "<<ESCALATE>>" in full_response:
+                signal = "escalate"
+                logger.info("🚨 ESCALATION SIGNAL DETECTED")
+            elif "<<RESOLVED>>" in full_response:
+                signal = "resolved"
+                logger.info("✅ RESOLUTION SIGNAL DETECTED")
+
+            # Strip markers from text
+            import re
+            clean_text = re.sub(r'\s*<<(ESCALATE|RESOLVED)>>\s*', '', full_response).strip()
+
+            return {
+                "text": clean_text if clean_text else "Response received but no text content found",
+                "signal": signal
+            }, None
         else:
             error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
             logger.error(error_msg)
@@ -237,7 +253,8 @@ def query_agent():
         error_response = {
             "error": "ADK Agent not available",
             "details": INIT_ERROR if INIT_ERROR else "Service not initialized",
-            "adk_response_text": "I apologize, but the agent service is currently unavailable. Please try again later."
+            "adk_response_text": "I apologize, but the agent service is currently unavailable. Please try again later.",
+            "conversation_signal": "escalate"
         }
         return jsonify(error_response), 503
 
@@ -257,8 +274,8 @@ def query_agent():
         logger.info(f"Processing query for user {user_id}, session {dialogflow_session_id}")
         
         # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = call_adk_agent(user_utterance, dialogflow_session_id, user_id)
-        
+        adk_result, error = call_adk_agent(user_utterance, dialogflow_session_id, user_id)
+
         if error:
             logger.error(f"ADK API error: {error}")
             return jsonify({
@@ -266,20 +283,23 @@ def query_agent():
                 "details": error,
                 "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
                 "session_id": dialogflow_session_id,
-                "status": "error"
+                "status": "error",
+                "conversation_signal": "escalate"
             }), 503
-        
+
         return jsonify({
-            "adk_response_text": adk_response,
+            "adk_response_text": adk_result["text"],
             "session_id": dialogflow_session_id,
-            "status": "success"
+            "status": "success",
+            "conversation_signal": adk_result["signal"]
         })
 
     except Exception as e:
         logger.error(f"Unhandled exception during query: {e}")
         return jsonify({
             "error": "Internal server error",
-            "adk_response_text": "I encountered an error processing your request. Please try again."
+            "adk_response_text": "I encountered an error processing your request. Please try again.",
+            "conversation_signal": "escalate"
         }), 500
 
 @app.route('/', methods=['GET'])
