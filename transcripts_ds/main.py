@@ -115,6 +115,7 @@ def main():
         '--env',
         type=str,
         choices=['dv', 'st', 'pr'],
+        default='dv',
         help='Environment to use (loads config from conf.json). If provided, overrides individual parameters.'
     )
     parser.add_argument(
