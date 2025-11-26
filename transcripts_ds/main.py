@@ -96,6 +96,7 @@ def get_bucket_path(gcs_path:str):
 def process_documents(gcs_path:str, project:str, location:str, data_store_id:str, sync_type:str, structured:bool = True):
     storage_client = storage.Client()
     bucket_name_only, file_path = get_bucket_path(gcs_path)
+    print('bucket_name_only', bucket_name_only, 'file_path', file_path)
     bucket = storage_client.bucket(bucket_name_only)
     file_blobs = get_existing_bucket_blobs(bucket)
     files = [re.sub(r'\/\d+$','', b.id) for b in file_blobs]
@@ -161,14 +162,13 @@ def main():
     if not config:
         parser.error(f"Configuration for environment '{args.env}' not found in conf.json")
 
-    bucket_name = config.get('gcs','')
     project = config.get('project','')
     structured = config.get('structured', True)
 
     # Validate required parameters
 
     process_documents(
-        gcs_path=bucket_name,
+        gcs_path=args.bucket_name,
         project=project,
         location=args.location,
         data_store_id=args.data_store_id,
