@@ -32,7 +32,7 @@ jobs:
       PROJECT_ID: ${{ vars.PROJECT_ID }}
       SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}            
       DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies_schema' }}
-      BUCKET_NAME: ${{ format('{0}-agent-engine', vars.PROJECT_NUMBER) }}
+      GCS_PATH: ${{ format('gs://{0}-agent-engine/data', vars.PROJECT_NUMBER) }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -54,8 +54,8 @@ jobs:
       
       - name: Copy data files to GCS bucket
         run: |
-          gsutil ls gs://${{ env.BUCKET_NAME }}/data/ || gsutil mkdir gs://${{ env.BUCKET_NAME }}/data/
-          gsutil -m cp transcripts_ds/data/* gs://${{ env.BUCKET_NAME }}/data
+          gsutil ls ${{ env.GCS_PATH }} || gsutil mkdir ${{ env.GCS_PATH }}
+          gsutil -m cp transcripts_ds/data/* ${{ env.GCS_PATH }}
       
       - name: Update Data Store by processing transcripts
         run: |
