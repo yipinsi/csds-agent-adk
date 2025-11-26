@@ -61,5 +61,5 @@ jobs:
         run: |
           cd transcripts_ds
           pip install -r requirements.txt
-          python main.py --bucket-name ${{ env.BUCKET_NAME }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL --structured
+          python main.py --bucket-name ${{ env.BUCKET_NAME }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL
           

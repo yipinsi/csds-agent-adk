@@ -87,7 +87,7 @@ def document_load(project_id: str, location:str, data_store_id:str, gcs_uris:lis
     print(response)
     print(metadata)
 
-def process_documents(bucket_name:str, project:str, location:str, data_store_id:str, sync_type:str, structured:bool):
+def process_documents(bucket_name:str, project:str, location:str, data_store_id:str, sync_type:str, structured:bool = True):
     storage_client = storage.Client()
     bucket = storage_client.bucket(bucket_name)
     file_blobs = get_existing_bucket_blobs(bucket)
