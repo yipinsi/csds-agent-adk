@@ -102,7 +102,7 @@ def process_documents(gcs_path:str, project:str, location:str, data_store_id:str
     files = [re.sub(r'\/\d+$','', b.id) for b in file_blobs]
     print('files found:', files)
     if file_path:
-        files = [f for f in files if f.startswith(file_path)]
+        files = [f for f in files if f in file_path]
         print('sub files found:', files)
     gcs_uris = [f'gs://{file_name}' for file_name in files]
     document_load(project, location, data_store_id, gcs_uris, sync_type, structured)
