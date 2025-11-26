@@ -65,7 +65,7 @@ def document_load(project_id: str, location:str, data_store_id:str, gcs_uris:lis
         gcs_source=discoveryengine.GcsSource(
             # Multiple URIs are supported
             input_uris=gcs_uris,
-            data_schema="csv" if structured else "document",
+            data_schema="custom" if structured else "document",
         ),
         # TODO this should be provided by the file
         auto_generate_ids=True if structured else False,
