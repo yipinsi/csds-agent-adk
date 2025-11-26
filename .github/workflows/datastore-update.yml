@@ -31,7 +31,7 @@ jobs:
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
       PROJECT_ID: ${{ vars.PROJECT_ID }}
       SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}            
-      DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies_schema' }}
+      DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies' }}
       GCS_PATH: ${{ format('{0}-agent-engine/data', vars.PROJECT_NUMBER) }}
     steps:
       - name: Checkout code
