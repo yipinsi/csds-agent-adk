@@ -20,15 +20,13 @@ from ..utils import (
 )
 
 from ..utils.vertex_search_client import search_user_motivations, format_search_results
-from ..utils.returns_api_client import get_returns_order_details
-from ..utils.orderview_api_client import get_orderview_order_details
 
 logger = logging.getLogger(__name__)
 
 # NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
-VERTEX_SEARCH_PROJECT_ID = 'np-contactctrapps-dev'
+GOOGLE_CLOUD_PROJECT = os.getenv('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev')
 VERTEX_SEARCH_LOCATION = 'global'
-VERTEX_SEARCH_ENGINE_ID = 'adk_policies_app_schema'  # Search engine wrapping the schema-controlled data store
+VERTEX_SEARCH_ENGINE_ID = os.getenv('VERTEX_SEARCH_ENGINE_ID', 'adk_policies_app')  # Search engine wrapping the schema-controlled data store
 
 
 # ==== RAG RETRIEVAL TOOL ====
@@ -73,7 +71,7 @@ def get_instructions_for_user_motivation(
         # Search for similar cases using Vertex AI Search (schema-controlled data store)
         results = search_user_motivations(
             query=user_request,
-            project_id=VERTEX_SEARCH_PROJECT_ID,
+            project_id=GOOGLE_CLOUD_PROJECT,
             location=VERTEX_SEARCH_LOCATION,
             engine_id=VERTEX_SEARCH_ENGINE_ID,
             max_results=3
