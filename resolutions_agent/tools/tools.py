@@ -24,9 +24,9 @@ from ..utils.vertex_search_client import search_user_motivations, format_search_
 logger = logging.getLogger(__name__)
 
 # NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
-GOOGLE_CLOUD_PROJECT = os.getenv('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev')
+GOOGLE_CLOUD_PROJECT = os.environ.get('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev')
 VERTEX_SEARCH_LOCATION = 'global'
-VERTEX_SEARCH_ENGINE_ID = os.getenv('VERTEX_SEARCH_ENGINE_ID', 'adk_policies_app')  # Search engine wrapping the schema-controlled data store
+VERTEX_SEARCH_ENGINE_ID = os.environ.get('VERTEX_SEARCH_ENGINE_ID', 'none')  # Search engine wrapping the schema-controlled data store
 
 
 # ==== RAG RETRIEVAL TOOL ====
