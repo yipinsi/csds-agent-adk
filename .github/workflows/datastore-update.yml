@@ -30,11 +30,9 @@ jobs:
     env:
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
       PROJECT_ID: ${{ vars.PROJECT_ID }}
-      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
-      SVC_SA_EMAIL: ${{ vars.SVC_SA_EMAIL }}
-      AGENT_RESOURCE_ID: ${{ vars.AGENT_RESOURCE_ID }}
-      DATA_STORE_ID: ${{ vars.DATA_STORE_ID }}
-      BUCKET_NAME: ${{ vars.BUCKET_NAME }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}            
+      DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies' }}
+      GCS_PATH: ${{ format('{0}-agent-engine/data', vars.PROJECT_NUMBER) }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -51,19 +49,17 @@ jobs:
           service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
           project_id: ${{ env.PROJECT_ID }}
 
-      - name: Install dependencies
-        run: uv sync --all-extras --dev
-
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
       
       - name: Copy data files to GCS bucket
         run: |
-          gsutil -m cp transcripts_ds/data/* gs://${{ env.BUCKET_NAME }}/
+          gsutil -m rm -r gs://${{ env.GCS_PATH }} || true
+          gsutil -m cp transcripts_ds/data/* gs://${{ env.GCS_PATH }}/
       
       - name: Update Data Store by processing transcripts
         run: |
           cd transcripts_ds
           pip install -r requirements.txt
-          python main.py --bucket-name ${{ env.BUCKET_NAME }} --project ${{ env.PROJECT_ID }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL --structured
+          python main.py --bucket-name ${{ env.GCS_PATH }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL --env ${{ inputs.env }}
           
