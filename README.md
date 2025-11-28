@@ -197,7 +197,7 @@ Delete a session:
 uv run python remote_client.py --user-id SVOCID0123456789 delete-session --session-id session_d345fd2f
 ```
 
-## Envrionment setup secrets
+## Environment setup secrets
 
 ```
 python3 scripts/generate_env_secret.py --env-file resolutions_agent/.env.dev
