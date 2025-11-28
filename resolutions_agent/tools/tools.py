@@ -23,10 +23,28 @@ from ..utils.vertex_search_client import search_user_motivations, format_search_
 
 logger = logging.getLogger(__name__)
 
-# NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
-GOOGLE_CLOUD_PROJECT = os.environ.get('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev')
 VERTEX_SEARCH_LOCATION = 'global'
-VERTEX_SEARCH_ENGINE_ID = os.environ.get('VERTEX_SEARCH_ENGINE_ID', 'none')  # Search engine wrapping the schema-controlled data store
+
+
+def _get_vertex_search_engine_id() -> str:
+    """Lazily retrieves and validates the Vertex Search Engine ID.
+    
+    This function defers the environment variable check until runtime rather than
+    at import time, allowing the deployment script to set environment variables
+    before the tools are actually used.
+    
+    Returns:
+        str: The Vertex AI Search engine ID
+        
+    Raises:
+        RuntimeError: If VERTEX_SEARCH_ENGINE_ID is not set
+    """
+    engine_id = os.environ.get('VERTEX_SEARCH_ENGINE_ID', None)
+    if engine_id is None:
+        raise RuntimeError(
+            "Environment variable VERTEX_SEARCH_ENGINE_ID must be set to a valid Vertex AI Search engine ID."
+        )
+    return engine_id
 
 
 # ==== RAG RETRIEVAL TOOL ====
@@ -71,9 +89,9 @@ def get_instructions_for_user_motivation(
         # Search for similar cases using Vertex AI Search (schema-controlled data store)
         results = search_user_motivations(
             query=user_request,
-            project_id=GOOGLE_CLOUD_PROJECT,
+            project_id=os.getenv('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev'),
             location=VERTEX_SEARCH_LOCATION,
-            engine_id=VERTEX_SEARCH_ENGINE_ID,
+            engine_id=_get_vertex_search_engine_id(),
             max_results=3
         )
 
