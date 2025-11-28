@@ -41,8 +41,9 @@ def parse_env_file(env_file: Path) -> dict[str, str]:
             match = re.match(r'^([A-Za-z_][A-Za-z0-9_]*)=(.*)$', line)
             if match:
                 key, value = match.groups()
-                # Remove quotes if present
-                value = value.strip('"').strip("'")
+                # Remove matching wrapping quotes if present
+                if (len(value) >= 2) and ((value[0] == value[-1]) and value[0] in ("'", '"')):
+                    value = value[1:-1]
                 env_vars[key] = value
     
     return env_vars
