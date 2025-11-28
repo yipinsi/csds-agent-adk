@@ -1,0 +1,14 @@
+{
+    "dv": {
+        "project":"np-contactctrapps-dev",
+        "structured": true
+    },
+    "st": {
+        "project":"st-hd-contactcenter",
+        "structured": true
+    },
+    "pr": {
+        "project":"pr-hd-contactcenter",
+        "structured": true
+    }
+}

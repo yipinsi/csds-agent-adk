@@ -1,0 +1,62 @@
+name: Agent Adapter Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Env name {dv/st/pr}"
+        default: "dv"
+        options:
+          - dv
+          - st
+          - pr
+        required: true
+        type: choice
+
+concurrency:
+  group: deploy-adapter-develop
+  cancel-in-progress: true
+
+jobs:
+  agent-engine-deploy:
+    runs-on: one-thd-gcp
+    permissions:
+      id-token: write
+      contents: read
+
+    environment: ${{ inputs.env || 'dv'}}
+    env:
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}
+      SVC_SA_EMAIL: ${{ vars.SVC_SA_EMAIL }}
+      AGENT_RESOURCE_ID: ${{ vars.AGENT_RESOURCE_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/one-thd'
+          service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      
+      - name: Build adapter image
+        working-directory: agent_adapter
+        run: |
+          gcloud builds submit --tag us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/ccxchatbot-dataflow/adk-adapter-api || true
+      
+      - name: Deploy adapter to Cloud Run
+        run: |
+          gcloud run deploy adk-adapter-api \
+            --image us-central1-docker.pkg.dev/${{ env.PROJECT_ID }}/ccxchatbot-dataflow/adk-adapter-api \
+            --platform managed \
+            --region us-central1 \
+            --allow-unauthenticated \
+            --service-account ${{ env.SVC_SA_EMAIL }} \
+            --set-env-vars=GCP_PROJECT_ID=${{ env.PROJECT_ID }},AGENT_LOCATION=us-central1,AGENT_RESOURCE_ID=${{ env.AGENT_RESOURCE_ID }}
+          

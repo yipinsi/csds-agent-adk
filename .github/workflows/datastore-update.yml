@@ -1,0 +1,65 @@
+name: Datastore update
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Env name {dv/st/pr}"
+        default: "dv"
+        options:
+          - dv
+          - st
+          - pr
+        required: true
+        type: choice
+
+concurrency:
+  group: deploy-ds-develop
+  cancel-in-progress: true
+
+jobs:
+  agent-engine-deploy:
+    runs-on: one-thd-gcp
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      matrix:
+        python-version: ['3.12']
+    environment: ${{ inputs.env || 'dv'}}
+    env:
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      SERVICE_ACCOUNT_EMAIL: ${{ vars.SERVICE_ACCOUNT_EMAIL }}            
+      DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies' }}
+      GCS_PATH: ${{ format('{0}-agent-engine/data', vars.PROJECT_NUMBER) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/one-thd'
+          service_account: ${{ env.SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      
+      - name: Copy data files to GCS bucket
+        run: |
+          gsutil -m rm -r gs://${{ env.GCS_PATH }} || true
+          gsutil -m cp transcripts_ds/data/* gs://${{ env.GCS_PATH }}/
+      
+      - name: Update Data Store by processing transcripts
+        run: |
+          cd transcripts_ds
+          pip install -r requirements.txt
+          python main.py --bucket-name ${{ env.GCS_PATH }} --data-store-id ${{ env.DATA_STORE_ID }} --sync-type FULL --env ${{ inputs.env }}
+          

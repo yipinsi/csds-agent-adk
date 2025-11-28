@@ -169,7 +169,11 @@ def after_agent_guardrails(
     """
     try:
         # Extract agent output from session events
-        invocation_context = getattr(callback_context, '_invocation_context', None)
+        # Try private API first (_invocation_context), fallback to public API (invocation_context)
+        # Using getattr() defensively to handle ADK API changes gracefully
+        invocation_context = getattr(callback_context, '_invocation_context', None) or getattr(
+            callback_context, 'invocation_context', None
+        )
         if not invocation_context:
             logger.debug('No invocation context found, skipping redaction')
             return None

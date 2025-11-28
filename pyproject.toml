@@ -88,6 +88,3 @@ docstring-code-format = true
 # docstrings.
 docstring-code-line-length = "dynamic"
 
-[tool.poetry.group.dev.dependencies]
-matplotlib = "^3.10.7"
-
