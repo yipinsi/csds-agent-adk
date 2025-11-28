@@ -26,7 +26,11 @@ logger = logging.getLogger(__name__)
 # NOTE: Explicitly using np-contactctrapps-dev project for Vertex AI Search engine
 GOOGLE_CLOUD_PROJECT = os.environ.get('GOOGLE_CLOUD_PROJECT', 'np-contactctrapps-dev')
 VERTEX_SEARCH_LOCATION = 'global'
-VERTEX_SEARCH_ENGINE_ID = os.environ.get('VERTEX_SEARCH_ENGINE_ID', 'none')  # Search engine wrapping the schema-controlled data store
+VERTEX_SEARCH_ENGINE_ID = os.environ.get('VERTEX_SEARCH_ENGINE_ID', None)  # Search engine wrapping the schema-controlled data store
+if VERTEX_SEARCH_ENGINE_ID is None:
+    raise RuntimeError(
+        "Environment variable VERTEX_SEARCH_ENGINE_ID must be set to a valid Vertex AI Search engine ID."
+    )
 
 
 # ==== RAG RETRIEVAL TOOL ====
