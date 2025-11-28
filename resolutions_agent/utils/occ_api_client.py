@@ -54,7 +54,7 @@ def get_order_by_id(order_id: str) -> Dict[str, Any]:
     Raises:
         requests.HTTPError: If API request fails
     """
-    url = f"{BASE_URL}/api/orders/dt/{order_id}"
+    url = f"{BASE_URL}/api/orders/{order_id}"
     resp = requests.get(url, headers=DEFAULT_HEADERS, timeout=15)
     resp.raise_for_status()
     return resp.json()
