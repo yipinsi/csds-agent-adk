@@ -75,5 +75,5 @@ jobs:
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1"
+          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1 --set-env-vars='base64:${{ secrets.AGENT_ENV_VARS_B64 }}'"
           

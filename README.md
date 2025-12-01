@@ -143,14 +143,8 @@ File: `.github/workflows/release-and-tag.yml`. You will need to open and approve
 
 
 ## How to run ADK Agent
-1. Populate an `.env` file
-```bash
-GOOGLE_GENAI_USE_VERTEXAI=True
-GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_HERE
-GOOGLE_CLOUD_LOCATION="us-central1"
-RAG_CORPUS="projects/hd-contactctr-dev/locations/us-central1/ragCorpora/5764607523034234880"
-GOOGLE_CLOUD_LLM_NAME = 'gemini-2.5-flash'
-```
+1. copy an `.env.dev` file
+to `.env`
 
 2. Setup Model
 ```
@@ -167,10 +161,6 @@ git lfs pull
 ```
 uv run adk web
 ```
-
-## How to update the RAG engine
-In the `construct_kb` you can update the `.json` file and then run
-`uv run python main.py`
 
 ## Deploy
 ### Deploy to Vertex AI Agent Engine(DEV)
@@ -205,4 +195,10 @@ Delete a session:
 
 ```
 uv run python remote_client.py --user-id SVOCID0123456789 delete-session --session-id session_d345fd2f
+```
+
+## Environment setup secrets
+
+```
+python3 scripts/generate_env_secret.py --env-file resolutions_agent/.env.dev
 ```

@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import base64
 import datetime
 import json
 import logging
@@ -19,22 +20,53 @@ from typing import Any
 
 
 def parse_env_vars(env_vars_string: str | None) -> dict[str, str]:
-    """Parse environment variables from a comma-separated KEY=VALUE string.
+    """Parse environment variables from multiple formats.
+
+    Supports:
+    1. JSON string: '{"KEY1": "value1", "KEY2": "value2"}'
+    2. Base64 encoded JSON: 'base64:eyJLRVkxIjogInZhbHVlMSJ9'
+    3. Comma-separated KEY=VALUE: 'KEY1=value1,KEY2=value2'
 
     Args:
-        env_vars_string: Comma-separated list of environment variables in KEY=VALUE format
+        env_vars_string: Environment variables in one of the supported formats
 
     Returns:
         Dictionary of environment variables with keys and values stripped of whitespace
     """
     env_vars = {}
-    if env_vars_string:
-        for pair in env_vars_string.split(","):
-            if "=" in pair:
-                key, value = pair.split("=", 1)
-                env_vars[key.strip()] = value.strip()
-            else:
-                logging.warning(f"Skipping malformed environment variable pair: {pair}")
+    if not env_vars_string:
+        return env_vars
+
+    # Try base64 encoded format
+    if env_vars_string.startswith("base64:"):
+        try:
+            decoded = base64.b64decode(env_vars_string[7:]).decode("utf-8")
+            env_vars = json.loads(decoded)
+            logging.info(f"Parsed {len(env_vars)} environment variables from base64 encoded JSON")
+            return env_vars
+        except Exception as e:
+            logging.error(f"Failed to parse base64 encoded environment variables: {e}")
+            raise
+
+    # Try JSON format
+    if env_vars_string.strip().startswith("{"):
+        try:
+            env_vars = json.loads(env_vars_string)
+            logging.info(f"Parsed {len(env_vars)} environment variables from JSON")
+            return env_vars
+        except json.JSONDecodeError as e:
+            logging.error(f"Failed to parse JSON environment variables: {e}")
+            raise
+
+    # Fall back to comma-separated KEY=VALUE format
+    for pair in env_vars_string.split(","):
+        if "=" in pair:
+            key, value = pair.split("=", 1)
+            env_vars[key.strip()] = value.strip()
+        else:
+            logging.warning(f"Skipping malformed environment variable pair: {pair}")
+    
+    logging.info(f"Parsed {len(env_vars)} environment variables from KEY=VALUE format")
     return env_vars
 
 

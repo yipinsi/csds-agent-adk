@@ -1,5 +1,6 @@
 import logging
 import requests
+import os
 from typing import Dict, Any
 
 from .returns_session_oauth import get_returns_access_token, get_returns_cookie
@@ -7,7 +8,7 @@ from .returns_session_oauth import get_returns_access_token, get_returns_cookie
 logger = logging.getLogger(__name__)
 
 # Returns API Base URL
-RETURNS_API_BASE = "https://home-returns-api-q2-ext.service.homedepot.dev/returnsapi/returns"
+RETURNS_API_BASE = os.getenv("RETURNS_API_BASE", "https://home-returns-api-q2-ext.service.homedepot.dev/returnsapi/returns")
 
 # API Endpoints
 ORDER_INFO_URL_TMPL = f"{RETURNS_API_BASE}/aggeregate-orderdetails/{{order_id}}"
