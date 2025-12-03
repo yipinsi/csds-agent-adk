@@ -47,7 +47,7 @@ jobs:
       AGENT_RESOURCE_ID: ${{ vars.AGENT_RESOURCE_ID }}
     steps:
       - name: Pre-deployment checks
-        if: ${{ inputs.env == 'pr' && (github.ref_name != 'main' && github.ref_name != 'develop') }}
+        if: ${{ inputs.env == 'pr' && (github.ref_name != 'main') }}
         run: |
           echo "Branch not allowed for production deployment. Use 'main' or 'develop' branch."
           exit 1
