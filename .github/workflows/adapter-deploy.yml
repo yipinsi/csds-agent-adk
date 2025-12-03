@@ -12,14 +12,29 @@ on:
           - pr
         required: true
         type: choice
+      cr_number:
+        description: "CR Number - only required for prod"
+        type: string
+        required: false
 
 concurrency:
   group: deploy-adapter-develop
   cancel-in-progress: true
 
 jobs:
+  deploy-approval:
+    if: ${{ inputs.env == 'pr' }}
+    uses: one-thd/autobot-ci-cd/.github/workflows/step_validate_cr.yml@master
+    with:
+      cr-number: ${{ inputs.cr_number }}
+      environment: ${{ inputs.env }}
+    secrets:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
+
   agent-engine-deploy:
     runs-on: one-thd-gcp
+    needs: [ deploy-approval ]
     permissions:
       id-token: write
       contents: read
