@@ -31,7 +31,7 @@ jobs:
     uses: one-thd/autobot-ci-cd/.github/workflows/step_validate_cr.yml@master
     with:
       cr-number: ${{ inputs.cr_number }}
-      environment: ${{ inputs.env }}
+      environment: ${{ inputs.env == 'pr' && 'prod' || inputs.env }}
     secrets:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
       GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
@@ -66,7 +66,7 @@ jobs:
         run: |
           echo "Branch not allowed for production deployment. Use 'main' or 'develop' branch."
           exit 1
-                    
+
       - name: Pre-deployment checks
         if: ${{ inputs.env == 'pr' && (github.ref_name != 'main' && github.ref_name != 'develop') }}
         run: |
