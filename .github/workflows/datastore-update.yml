@@ -12,14 +12,28 @@ on:
           - pr
         required: true
         type: choice
-
+      cr_number:
+        description: "CR Number - only required for prod"
+        type: string
+        required: false
 concurrency:
   group: deploy-ds-develop
   cancel-in-progress: true
 
 jobs:
+  deploy-approval:
+    if: ${{ inputs.env == 'pr' }}
+    uses: one-thd/autobot-ci-cd/.github/workflows/step_validate_cr.yml@master
+    with:
+      cr-number: ${{ inputs.cr_number }}
+      environment: ${{ inputs.env }}
+    secrets:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
+
   agent-engine-deploy:
     runs-on: one-thd-gcp
+    needs: [ deploy-approval ]
     permissions:
       id-token: write
       contents: read
@@ -34,6 +48,12 @@ jobs:
       DATA_STORE_ID: ${{ vars.DATA_STORE_ID || 'ccxchat_adk_policies' }}
       GCS_PATH: ${{ format('{0}-agent-engine/data', vars.PROJECT_NUMBER) }}
     steps:
+      - name: Pre-deployment checks
+        if: ${{ inputs.env == 'pr' && (github.ref_name != 'main' && github.ref_name != 'develop') }}
+        run: |
+          echo "Branch not allowed for production deployment. Use 'main' or 'develop' branch."
+          exit 1
+                
       - name: Checkout code
         uses: actions/checkout@v4
 

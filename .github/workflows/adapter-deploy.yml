@@ -32,7 +32,7 @@ jobs:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
       GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
 
-  agent-engine-deploy:
+  agent-adapter-deploy:
     runs-on: one-thd-gcp
     needs: [ deploy-approval ]
     permissions:

@@ -60,7 +60,13 @@ jobs:
           else
             echo "DEPLOY_ENV=${{ inputs.env }}" >> $GITHUB_ENV
           fi
-          
+
+      - name: Pre-deployment checks
+        if: ${{ inputs.env == 'pr' && (github.ref_name != 'main' && github.ref_name != 'develop') }}
+        run: |
+          echo "Branch not allowed for production deployment. Use 'main' or 'develop' branch."
+          exit 1
+                    
       - name: Pre-deployment checks
         if: ${{ inputs.env == 'pr' && (github.ref_name != 'main' && github.ref_name != 'develop') }}
         run: |
