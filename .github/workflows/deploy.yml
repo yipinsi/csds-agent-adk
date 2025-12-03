@@ -61,7 +61,7 @@ jobs:
           fi
 
       - name: Pre-deployment checks
-        if: ${{ inputs.env == 'pr' && (github.ref_name != 'main') }}
+        if: ${{ inputs.env == 'pr' && github.ref_name != 'main' }}
         run: |
           echo "Branch not allowed for production deployment. Use 'main' or 'develop' branch."
           exit 1
