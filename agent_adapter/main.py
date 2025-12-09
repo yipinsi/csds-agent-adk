@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 # --- Global variables ---
 ADK_AGENT_APP = None
 INIT_ERROR = None
+HTTP_CLIENT = None
 
 def initialize_vertex_ai():
     """Initialize Vertex AI client and agent app - called lazily"""
@@ -122,8 +123,7 @@ async def call_adk_agent(user_utterance, user_id, session_id=None):
         }
 
         logger.info(f"Calling ADK streaming API with session {actual_session_id}: {api_url}")
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            async with client.stream('POST', api_url, json=payload, headers=headers) as response:
+        async with HTTP_CLIENT.stream('POST', api_url, json=payload, headers=headers) as response:
                 if response.status_code == 200:
                     # Collect the streaming response
                     full_response = ""
@@ -199,45 +199,44 @@ async def ensure_session_exists(user_id, access_token, project, location, resour
         }
 
         # Check existing sessions
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(list_url, json=list_payload, headers=headers)
+        response = await HTTP_CLIENT.post(list_url, json=list_payload, headers=headers)
 
-            if response.status_code == 200:
-                result = response.json()
-                sessions = result.get("output", {}).get("sessions", []) if result.get("output") else []
+        if response.status_code == 200:
+            result = response.json()
+            sessions = result.get("output", {}).get("sessions", []) if result.get("output") else []
 
-                # Look for an existing session we can use
-                if sessions:
-                    # Use the first available session
-                    existing_session = sessions[0]
-                    session_id = existing_session.get("id")
-                    logger.info(f"Found existing session {session_id} for user {user_id}")
-                    return session_id
+            # Look for an existing session we can use
+            if sessions:
+                # Use the first available session
+                existing_session = sessions[0]
+                session_id = existing_session.get("id")
+                logger.info(f"Found existing session {session_id} for user {user_id}")
+                return session_id
 
-            # No existing sessions found, create a new one
-            logger.info(f"Creating new session for user {user_id}")
-            create_payload = {
-                "class_method": "async_create_session",
-                "input": {
-                    "user_id": user_id
-                    # Don't provide session_id - let the system generate it
-                }
+        # No existing sessions found, create a new one
+        logger.info(f"Creating new session for user {user_id}")
+        create_payload = {
+            "class_method": "async_create_session",
+            "input": {
+                "user_id": user_id
+                # Don't provide session_id - let the system generate it
             }
+        }
 
-            create_response = await client.post(list_url, json=create_payload, headers=headers)
+        create_response = await HTTP_CLIENT.post(list_url, json=create_payload, headers=headers)
 
-            if create_response.status_code == 200:
-                result = create_response.json()
-                if result.get("output") and result["output"].get("id"):
-                    new_session_id = result["output"]["id"]
-                    logger.info(f"Successfully created session {new_session_id} for user {user_id}")
-                    return new_session_id
-                else:
-                    logger.error(f"Session created but no session_id returned: {result}")
-                    return None
+        if create_response.status_code == 200:
+            result = create_response.json()
+            if result.get("output") and result["output"].get("id"):
+                new_session_id = result["output"]["id"]
+                logger.info(f"Successfully created session {new_session_id} for user {user_id}")
+                return new_session_id
             else:
-                logger.error(f"Failed to create session: {create_response.status_code} - {create_response.text}")
+                logger.error(f"Session created but no session_id returned: {result}")
                 return None
+        else:
+            logger.error(f"Failed to create session: {create_response.status_code} - {create_response.text}")
+            return None
 
     except Exception as e:
         logger.error(f"Error ensuring session exists: {e}")
@@ -246,12 +245,18 @@ async def ensure_session_exists(user_id, access_token, project, location, resour
 # --- Initialize FastAPI app with lifespan ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global HTTP_CLIENT
     # Startup
     logger.info("Initializing Vertex AI at startup...")
     initialize_vertex_ai()
+    logger.info("Creating shared HTTP client...")
+    HTTP_CLIENT = httpx.AsyncClient(timeout=60.0)
     yield
     # Shutdown
     logger.info("Shutting down...")
+    if HTTP_CLIENT:
+        await HTTP_CLIENT.aclose()
+        logger.info("HTTP client closed")
 
 app = FastAPI(lifespan=lifespan)
 
@@ -266,70 +271,7 @@ async def health_check():
         "initialization_error": INIT_ERROR
     }
 
-# --- Session Management & Query Logic ---
-
-@app.post('/query_agent')
-async def query_agent(request: Request):
-    try:
-        data = await request.json()
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Invalid JSON: {str(e)}")
-    
-    if not ADK_AGENT_APP:
-        error_response = {
-            "error": "ADK Agent not available",
-            "details": INIT_ERROR if INIT_ERROR else "Service not initialized",
-            "adk_response_text": "I apologize, but the agent service is currently unavailable. Please try again later.",
-            "conversation_signal": "escalate"
-        }
-        return JSONResponse(content=error_response, status_code=503)
-
-    try:
-        # Extract required data from Dialogflow CX request
-        user_utterance = data.get('user_utterance')
-        user_id = data.get('session_id')
-
-        if not all([user_utterance, user_id]):
-            raise HTTPException(status_code=400, detail="Missing required fields (user_utterance, user_id)")
-        logger.info(f"Processing query for user {user_id}")
-
-        # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = await call_adk_agent(user_utterance, user_id)
-        logger.info(f"ADK response: {adk_response}, error: {error}")
-
-        if error:
-            logger.error(f"ADK API error: {error}")
-            return JSONResponse(
-                content={
-                    "error": "ADK API unavailable",
-                    "details": error,
-                    "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                    "status": "error",
-                    "conversation_signal": "escalate"
-                },
-                status_code=503
-            )
-
-        return {
-            "adk_response_text": adk_response["text"],
-            "session_id": adk_response["session_id"],
-            "status": "success",
-            "conversation_signal": adk_response["signal"]
-        }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Unhandled exception during query: {e}")
-        return JSONResponse(
-            content={
-                "error": "Internal server error",
-                "adk_response_text": "I encountered an error processing your request. Please try again.",
-                "conversation_signal": "escalate"
-            },
-            status_code=500
-        )
-
+# --- Webhook Endpoint ---
 @app.post('/webhook')
 async def webhook(request: Request):
     try:

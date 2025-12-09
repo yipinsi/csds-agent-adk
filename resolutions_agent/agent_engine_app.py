@@ -206,7 +206,7 @@ def deploy_agent_engine_app(
         min_instances=1,
         max_instances=10,
         resource_limits={"cpu": "4", "memory": "8Gi"},
-        container_concurrency=9,
+        container_concurrency=36,
     )
 
     agent_config = {
