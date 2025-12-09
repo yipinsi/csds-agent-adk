@@ -334,8 +334,8 @@ async def query_agent(request: Request):
 async def webhook(request: Request):
     try:
         data = await request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON body: {str(e)}")
 
     tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
     session_info = data.get("sessionInfo", {})
