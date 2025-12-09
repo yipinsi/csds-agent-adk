@@ -161,10 +161,10 @@ async def call_adk_agent(user_utterance, user_id, session_id=None):
                     clean_text = re.sub(r'\s*<<(ESCALATE|RESOLVED)>>\s*', '', full_response).strip()
 
                     return {
-                        "text": clean_text if clean_text else "NO_RESPONSE",
+                        "text": clean_text,
                         "session_id": actual_session_id,
                         "signal": signal
-                    }, None
+                    },None if clean_text else "NO_RESPONSE_RECEIVED"
 
                 else:
                     response_text = await response.aread()
