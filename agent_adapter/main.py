@@ -75,7 +75,7 @@ def get_access_token():
         logger.error(f"Failed to get access token: {e}")
         return None
 
-async def call_adk_agent(user_utterance, user_id):
+async def call_adk_agent(user_utterance, user_id, session_id=None):
     """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
     try:
         # Check if ADK agent is initialized
@@ -93,7 +93,13 @@ async def call_adk_agent(user_utterance, user_id):
         resource_id = ADK_AGENT_APP["resource_id"]
 
         # Ensure session exists and get the actual session ID to use
-        actual_session_id = await ensure_session_exists(user_id, access_token, project, location, resource_id)
+        
+        if not session_id:
+            actual_session_id = await ensure_session_exists(user_id, access_token, project, location, resource_id)
+        else:
+            logger.info(f"Using provided session ID {session_id} for user {user_id}")
+            actual_session_id = session_id
+
         if not actual_session_id:
             return None, f"Failed to create or find session for user {user_id}"
 
@@ -194,7 +200,7 @@ async def ensure_session_exists(user_id, access_token, project, location, resour
         }
 
         # Check existing sessions
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             response = await client.post(list_url, json=list_payload, headers=headers)
 
             if response.status_code == 200:
@@ -338,11 +344,13 @@ async def webhook(request: Request):
     session_id = session_info.get("session", "")
 
     try:
-        session_name = session_id.split('/')[-1]
+        # use Dialogflow session id as user_id
+        user_id = session_id.split('/')[-1]
         user_utterance = data.get("text", "")
         logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
 
-        adk_response, error = await call_adk_agent(user_utterance, session_name)
+        adk_session_id = session_params.get("adk_session_id")
+        adk_response, error = await call_adk_agent(user_utterance, user_id, session_id=adk_session_id)
         logger.info(f"ADK response: {adk_response}, error: {error}")
 
         webhook_response = {
@@ -356,7 +364,7 @@ async def webhook(request: Request):
                 ]
             },
             "session_info": {
-                "session": session_name,
+                "session": user_id,
                 "parameters": {
                     "adk_session_id": adk_response["session_id"] if adk_response else None,
                     "adk_error": error if error is not None else None,
