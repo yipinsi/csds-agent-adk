@@ -272,8 +272,8 @@ async def health_check():
 async def query_agent(request: Request):
     try:
         data = await request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON: {str(e)}")
     
     if not ADK_AGENT_APP:
         error_response = {
