@@ -203,6 +203,10 @@ def deploy_agent_engine_app(
         staging_bucket=staging_bucket_uri,
         labels=labels,
         gcs_dir_name=agent_name,
+        min_instances=1,
+        max_instances=10,
+        resource_limits={"cpu": "4", "memory": "8Gi"},
+        container_concurrency=9,
     )
 
     agent_config = {
