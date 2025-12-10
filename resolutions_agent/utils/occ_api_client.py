@@ -6,15 +6,12 @@ import requests
 # API Configuration
 BASE_URL = os.environ.get(
     "OCC_BASE_URL",
-    "https://thdivr-order-webhook-in.np-contactctrapps-dev.gcp.homedepot.com"
 )
 STATIC_AUTH_GUID = os.environ.get(
     "OCC_STATIC_AUTH_GUID",
-    "d7294e81-4ae1-4099-907c-a8ea4707ff9c"
 )
 SESSION_ID = os.environ.get(
     "OCC_SESSION_ID",
-    "f69b1e-e00-f1d-b4a-7c8204cf9"
 )
 
 DEFAULT_HEADERS = {
@@ -60,6 +57,24 @@ def get_order_by_id(order_id: str) -> Dict[str, Any]:
     return resp.json()
 
 
+def check_cancel_eligibility(order_number: str) -> bool:
+    """Check if an order is eligible for cancellation.
+
+    Args:
+        order_number: The order number to check
+
+    Returns:
+        bool: True if order can be cancelled, False otherwise
+
+    Raises:
+        requests.HTTPError: If API request fails
+    """
+    url = f"{BASE_URL}/api/orders/{order_number}/cancel/eligibility"
+    resp = requests.get(url, headers=DEFAULT_HEADERS, timeout=15)
+    resp.raise_for_status()
+    return resp.json()
+
+
 def apply_order_cancellation(order_number: str) -> str:
     """Apply cancellation to an order.
 
@@ -75,4 +90,4 @@ def apply_order_cancellation(order_number: str) -> str:
     url = f"{BASE_URL}/api/orders/{order_number}/cancel/apply"
     resp = requests.post(url, headers=DEFAULT_HEADERS, timeout=15)
     resp.raise_for_status()
-    return resp.text.strip('"')  # API returns quoted string like "AUTO"
+    return resp.text.strip('"')
