@@ -93,7 +93,6 @@ async def call_adk_agent(user_utterance, user_id, session_id=None):
         resource_id = ADK_AGENT_APP["resource_id"]
 
         # Ensure session exists and get the actual session ID to use
-        
         if not session_id:
             actual_session_id = await ensure_session_exists(user_id, access_token, project, location, resource_id)
         else:
@@ -250,7 +249,7 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing Vertex AI at startup...")
     initialize_vertex_ai()
     logger.info("Creating shared HTTP client...")
-    HTTP_CLIENT = httpx.AsyncClient(timeout=60.0)
+    HTTP_CLIENT = httpx.AsyncClient(timeout=120.0)
     yield
     # Shutdown
     logger.info("Shutting down...")
