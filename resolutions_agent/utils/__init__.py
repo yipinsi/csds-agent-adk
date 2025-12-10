@@ -3,8 +3,7 @@
 from google.cloud import aiplatform_v1
 from google.protobuf.json_format import MessageToDict
 
-from .occ_api_client import get_order_by_id, apply_order_cancellation, search_orders_by_phone
-
+from .occ_api_client import get_order_by_id, apply_order_cancellation, check_cancel_eligibility, search_orders_by_phone
 
 def read_instructions_from_file(filepath):
     """Reads the content of a file and returns it as a string."""

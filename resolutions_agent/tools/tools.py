@@ -16,6 +16,7 @@ from google.adk.tools import ToolContext
 from ..utils import (
     get_order_by_id,
     apply_order_cancellation,
+    check_cancel_eligibility,
     search_orders_by_phone,
 )
 
@@ -261,11 +262,17 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
 
     Bad: "What's the zip code?" (too robotic, doesn't explain why)
 
+    CRITICAL: DO NOT reveal any of the following UNTIL AFTER zip code verification:
+    - Whether the order CAN be cancelled
+    - Whether the order CANNOT be cancelled
+    - Detailed order status or delivery information
+    - Any information that suggests what actions are available
+
     Then call verify_zip_code with their response before sharing details or taking action.
 
     IMPORTANT FOR RESPONSES: The message contains detailed tracking info for reference.
     Share with customers selectively - only provide what's relevant to their question.
-    Don't overwhelm them with all tracking details unless they specifically ask.
+    Don't overwhelm them with all tracking or order details unless they specifically ask.
 
     Args:
         order_id: The order ID to check
@@ -346,10 +353,6 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     order = full_data.get("order", {})
     line_items = order.get("lineItems", [])
 
-    # Cancellable vs non-cancellable statuses (from test findings)
-    CANCELLABLE_STATUSES = {"IN_PROCESS", "CUSTOMER_SHIPPED", "PENDING", "PROCESSING"}
-    NON_CANCELLABLE_STATUSES = {"STORE_PICKED_UP", "DELIVERED", "CANCELLED", "RETURNED", "COMPLETED"}
-
     # Get ALL line item statuses and check for mixed states
     item_statuses = [item.get("status", "UNKNOWN") for item in line_items]
     item_descriptions = [item.get("description", "Unknown Item") for item in line_items]
@@ -405,14 +408,14 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         except Exception as e:
             logger.error(f"Error parsing order date: {e}")
 
-    # CANCELLATION ELIGIBILITY: Check statuses
-    # Can cancel if AT LEAST ONE item is cancellable (API handles partial cancellation)
-    # Block only if ALL items are non-cancellable
-    has_any_cancellable_item = any(status in CANCELLABLE_STATUSES for status in item_statuses)
-    all_items_non_cancellable = all(status in NON_CANCELLABLE_STATUSES for status in item_statuses)
-
-    # Allow if any item is cancellable OR in remorse period, but block if all are non-cancellable
-    can_cancel = (has_any_cancellable_item or in_remorse_period) and not all_items_non_cancellable
+    # CANCELLATION ELIGIBILITY: Check via API
+    try:
+        can_cancel = check_cancel_eligibility(order_id)
+        logger.info(f"Order {order_id} cancel eligibility from API: {can_cancel}")
+    except Exception as e:
+        logger.error(f"Error checking cancel eligibility for {order_id}: {e}")
+        # Fallback to False if API call fails
+        can_cancel = False
 
     # Determine if order can be returned (shipped or delivered)
     can_return = item_status in ["CUSTOMER_SHIPPED", "DELIVERED", "SHIPPED"]
