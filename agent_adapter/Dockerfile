@@ -13,5 +13,5 @@ COPY main.py .
 # Expose port
 EXPOSE 8080
 
-# Use gunicorn with proper configuration for Cloud Run
-CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 --timeout 60 --access-logfile - --error-logfile - main:app
+# Use uvicorn with proper configuration for Cloud Run
+CMD exec uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 60 --log-level info

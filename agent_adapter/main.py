@@ -1,23 +1,23 @@
 import os
 import json
 import logging
-import requests
+import httpx
 import re
-from typing import Dict, Any, Optional, Tuple, Callable
-from flask import Flask, request, jsonify
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
 from google.auth import default
-from google.auth.transport.requests import Request
+from google.auth.transport.requests import Request as AuthRequest
 from google.auth.exceptions import DefaultCredentialsError
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = Flask(__name__)
-
 # --- Global variables ---
 ADK_AGENT_APP = None
 INIT_ERROR = None
+HTTP_CLIENT = None
 
 def initialize_vertex_ai():
     """Initialize Vertex AI client and agent app - called lazily"""
@@ -68,14 +68,14 @@ def get_access_token():
     """Get Google Cloud access token for API authentication"""
     try:
         credentials, _ = default()
-        request = Request()
-        credentials.refresh(request)
+        auth_request = AuthRequest()
+        credentials.refresh(auth_request)
         return credentials.token
     except Exception as e:
         logger.error(f"Failed to get access token: {e}")
         return None
 
-def call_adk_agent(user_utterance, user_id):
+async def call_adk_agent(user_utterance, user_id, session_id=None):
     """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
     try:
         # Check if ADK agent is initialized
@@ -93,7 +93,12 @@ def call_adk_agent(user_utterance, user_id):
         resource_id = ADK_AGENT_APP["resource_id"]
 
         # Ensure session exists and get the actual session ID to use
-        actual_session_id = ensure_session_exists(user_id, access_token, project, location, resource_id)
+        if not session_id:
+            actual_session_id = await ensure_session_exists(user_id, access_token, project, location, resource_id)
+        else:
+            logger.info(f"Using provided session ID {session_id} for user {user_id}")
+            actual_session_id = session_id
+
         if not actual_session_id:
             return None, f"Failed to create or find session for user {user_id}"
 
@@ -117,56 +122,55 @@ def call_adk_agent(user_utterance, user_id):
         }
 
         logger.info(f"Calling ADK streaming API with session {actual_session_id}: {api_url}")
-        response = requests.post(api_url, json=payload, headers=headers, timeout=60, stream=True)
+        async with HTTP_CLIENT.stream('POST', api_url, json=payload, headers=headers) as response:
+                if response.status_code == 200:
+                    # Collect the streaming response
+                    full_response = ""
+                    async for line in response.aiter_lines():
+                        if line:
+                            logger.info(f"Streaming line: {line}")
+                            # The streaming response is direct JSON, not prefixed with 'data: '
+                            try:
+                                data = json.loads(line)
+                                # Extract text content from the streaming response
+                                if isinstance(data, dict):
+                                    if 'content' in data and 'parts' in data['content']:
+                                        for part in data['content']['parts']:
+                                            if 'text' in part:
+                                                full_response += part['text']
+                                    elif 'text' in data:
+                                        full_response += data['text']
+                                else:
+                                    logger.warning(f"Unexpected streaming data format: {data}")
+                            except json.JSONDecodeError:
+                                logger.error("Failed to decode streaming line as JSON: " + line)
+                                continue
 
-        if response.status_code == 200:
-            # Collect the streaming response
-            full_response = ""
-            for line in response.iter_lines():
-                if line:
-                    line = line.decode('utf-8')
-                    logger.info(f"Streaming line: {line}")
-                    # The streaming response is direct JSON, not prefixed with 'data: '
-                    try:
-                        data = json.loads(line)
-                        # Extract text content from the streaming response
-                        if isinstance(data, dict):
-                            if 'content' in data and 'parts' in data['content']:
-                                for part in data['content']['parts']:
-                                    if 'text' in part:
-                                        full_response += part['text']
-                            elif 'text' in data:
-                                full_response += data['text']
-                        else:
-                            logger.warning(f"Unexpected streaming data format: {data}")
-                    except json.JSONDecodeError:
-                        logger.error("Failed to decode streaming line as JSON: " + line)
-                        continue
+                    # Detect conversation signals
+                    signal = "continue"
+                    if "<<ESCALATE>>" in full_response:
+                        signal = "escalate"
+                        logger.info("🚨 ESCALATION SIGNAL DETECTED")
+                    elif "<<RESOLVED>>" in full_response:
+                        signal = "resolved"
+                        logger.info("✅ RESOLUTION SIGNAL DETECTED")
 
-            # Detect conversation signals
-            signal = "continue"
-            if "<<ESCALATE>>" in full_response:
-                signal = "escalate"
-                logger.info("🚨 ESCALATION SIGNAL DETECTED")
-            elif "<<RESOLVED>>" in full_response:
-                signal = "resolved"
-                logger.info("✅ RESOLUTION SIGNAL DETECTED")
+                    # Strip markers from text
+                    clean_text = re.sub(r'\s*<<(ESCALATE|RESOLVED)>>\s*', '', full_response).strip()
 
-            # Strip markers from text
-            clean_text = re.sub(r'\s*<<(ESCALATE|RESOLVED)>>\s*', '', full_response).strip()
+                    return {
+                        "text": clean_text,
+                        "session_id": actual_session_id,
+                        "signal": signal
+                    },None if clean_text else "NO_RESPONSE_RECEIVED"
 
-            return {
-                "text": clean_text if clean_text else "NO_RESPONSE",
-                "session_id": actual_session_id,
-                "signal": signal
-            }, None
+                else:
+                    response_text = await response.aread()
+                    error_msg = f"ADK streaming API returned status {response.status_code}: {response_text.decode()}"
+                    logger.error(error_msg)
+                    return None, error_msg
 
-        else:
-            error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
-            logger.error(error_msg)
-            return None, error_msg
-
-    except requests.exceptions.Timeout:
+    except httpx.TimeoutException:
         error_msg = "ADK streaming API request timed out"
         logger.error(error_msg)
         return None, error_msg
@@ -176,7 +180,7 @@ def call_adk_agent(user_utterance, user_id):
         return None, error_msg
 
 
-def ensure_session_exists(user_id, access_token, project, location, resource_id):
+async def ensure_session_exists(user_id, access_token, project, location, resource_id):
     """Ensure that a session exists for the user, create it if it doesn't exist"""
     try:
         # First try to list sessions for the user to see what exists
@@ -194,7 +198,7 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
         }
 
         # Check existing sessions
-        response = requests.post(list_url, json=list_payload, headers=headers, timeout=30)
+        response = await HTTP_CLIENT.post(list_url, json=list_payload, headers=headers)
 
         if response.status_code == 200:
             result = response.json()
@@ -218,7 +222,7 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
             }
         }
 
-        create_response = requests.post(list_url, json=create_payload, headers=headers, timeout=30)
+        create_response = await HTTP_CLIENT.post(list_url, json=create_payload, headers=headers)
 
         if create_response.status_code == 200:
             result = create_response.json()
@@ -237,88 +241,42 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
         logger.error(f"Error ensuring session exists: {e}")
         return None
 
-# Validation
-from functools import wraps
-def ensure_json_body() -> Callable:
-    """Decorator that validates JSON body and passes it as first argument to the decorated function"""
-    def decorator(f: Callable) -> Callable:
-        @wraps(f)
-        def decorated_function(*args: Any, **kwargs: Any) -> Any:
-            data = request.get_json(silent=True)
-            if not data:
-                return jsonify({"error": "Invalid JSON"}), 400
-            return f(data, *args, **kwargs)
-        return decorated_function
-    return decorator
+# --- Initialize FastAPI app with lifespan ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global HTTP_CLIENT
+    # Startup
+    logger.info("Initializing Vertex AI at startup...")
+    initialize_vertex_ai()
+    logger.info("Creating shared HTTP client...")
+    HTTP_CLIENT = httpx.AsyncClient(timeout=120.0)
+    yield
+    # Shutdown
+    logger.info("Shutting down...")
+    if HTTP_CLIENT:
+        await HTTP_CLIENT.aclose()
+        logger.info("HTTP client closed")
+
+app = FastAPI(lifespan=lifespan)
 
 # --- Health Check Endpoint ---
-@app.route('/health', methods=['GET'])
-def health_check():
+@app.get('/health')
+async def health_check():
     """Health check endpoint for startup probe"""
-    return jsonify({
+    return {
         "status": "healthy",
         "service": "adk-adapter-api",
         "vertex_ai_initialized": ADK_AGENT_APP is not None,
         "initialization_error": INIT_ERROR
-    }), 200
+    }
 
-# --- Session Management & Query Logic ---
-
-@app.route('/query_agent', methods=['POST'])
-@ensure_json_body()
-def query_agent(data: Dict[str, Any]):
-    if not ADK_AGENT_APP:
-        error_response = {
-            "error": "ADK Agent not available",
-            "details": INIT_ERROR if INIT_ERROR else "Service not initialized",
-            "adk_response_text": "I apologize, but the agent service is currently unavailable. Please try again later.",
-            "conversation_signal": "escalate"
-        }
-        return jsonify(error_response), 503
-
+# --- Webhook Endpoint ---
+@app.post('/webhook')
+async def webhook(request: Request):
     try:
-        # Extract required data from Dialogflow CX request
-        user_utterance = data.get('user_utterance')
-        user_id = data.get('session_id')
-
-        if not all([user_utterance, user_id]):
-            return jsonify({"error": "Missing required fields (user_utterance, user_id)"}), 400
-        logger.info(f"Processing query for user {user_id}")
-
-        # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = call_adk_agent(user_utterance, user_id)
-        logger.info(f"ADK response: {adk_response}, error: {error}")
-
-        if error:
-            logger.error(f"ADK API error: {error}")
-            return jsonify({
-                "error": "ADK API unavailable",
-                "details": error,
-                "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                "status": "error",
-                "conversation_signal": "escalate"
-            }), 503
-
-        return jsonify({
-            "adk_response_text": adk_response["text"],
-            "session_id": adk_response["session_id"],
-            "status": "success",
-            "conversation_signal": adk_response["signal"]
-        })
-
+        data = await request.json()
     except Exception as e:
-        logger.error(f"Unhandled exception during query: {e}")
-        return jsonify({
-            "error": "Internal server error",
-            "adk_response_text": "I encountered an error processing your request. Please try again.",
-            "conversation_signal": "escalate"
-        }), 500
-
-@app.route('/webhook', methods=['POST'])
-@ensure_json_body()
-def webhook(data: Dict[str, Any]):
-    if not data:
-        return jsonify({"error": "Invalid JSON body"}), 400
+        raise HTTPException(status_code=400, detail=f"Invalid JSON body: {str(e)}")
 
     tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
     session_info = data.get("sessionInfo", {})
@@ -326,11 +284,13 @@ def webhook(data: Dict[str, Any]):
     session_id = session_info.get("session", "")
 
     try:
-        session_name = session_id.split('/')[-1]
+        # use Dialogflow session id as user_id
+        user_id = session_id.split('/')[-1]
         user_utterance = data.get("text", "")
         logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
 
-        adk_response, error = call_adk_agent(user_utterance, session_name)
+        adk_session_id = session_params.get("adk_session_id")
+        adk_response, error = await call_adk_agent(user_utterance, user_id, session_id=adk_session_id)
         logger.info(f"ADK response: {adk_response}, error: {error}")
 
         webhook_response = {
@@ -344,7 +304,7 @@ def webhook(data: Dict[str, Any]):
                 ]
             },
             "session_info": {
-                "session": session_name,
+                "session": user_id,
                 "parameters": {
                     "adk_session_id": adk_response["session_id"] if adk_response else None,
                     "adk_error": error if error is not None else None,
@@ -353,28 +313,26 @@ def webhook(data: Dict[str, Any]):
             }
         }
 
-        return jsonify(webhook_response)
+        return webhook_response
     except Exception as e:
         logger.error(f"Unhandled exception during query: {e}")
-        return jsonify({
-            "error": "Internal server error",
-        }), 500
+        return JSONResponse(
+            content={"error": "Internal server error"},
+            status_code=500
+        )
 
-@app.route('/', methods=['GET'])
-def root():
+@app.get('/')
+async def root():
     """Root endpoint for basic connectivity check"""
-    return jsonify({
+    return {
         "service": "adk-adapter-api",
         "status": "running",
         "endpoints": ["/health", "/query_agent"]
-    })
-
-# Initialize Vertex AI when module is imported (for Cloud Run/Gunicorn)
-logger.info("Initializing Vertex AI at module import...")
-initialize_vertex_ai()
+    }
 
 if __name__ == '__main__':
+    import uvicorn
     # Cloud Run requires binding to 0.0.0.0 and using the $PORT env var
     port = int(os.environ.get('PORT', 8080))
     logger.info(f"Starting ADK Adapter API on port {port}")
-    app.run(debug=True, host='0.0.0.0', port=port)
+    uvicorn.run(app, host='0.0.0.0', port=port)
