@@ -17,7 +17,6 @@ from ..utils import (
     get_order_by_id,
     apply_order_cancellation,
     search_orders_by_phone,
-    search_products_by_keyword,
 )
 
 from ..utils.vertex_search_client import search_user_motivations, format_search_results
