@@ -17,6 +17,7 @@ from ..utils import (
     get_order_by_id,
     apply_order_cancellation,
     search_orders_by_phone,
+    search_products_by_keyword,
 )
 
 from ..utils.vertex_search_client import search_user_motivations, format_search_results
@@ -52,7 +53,14 @@ def _get_vertex_search_engine_id() -> str:
 def get_instructions_for_user_motivation(
     intent: str, customer_motivation: str, tool_context: ToolContext
 ) -> str:
-    """Retrieves customer service instructions using Vertex AI Search.
+    """Retrieves customer service resolution guidance using Vertex AI Search.
+
+    IMPORTANT: This retrieves historical resolution patterns and expert guidance that
+    may include capabilities beyond our current scope (exchanges, partial credits, etc.).
+    Use the guidance creatively - apply the customer service approach and resolution
+    patterns while staying within our actual capabilities (order status, cancellations,
+    order lookup). Don't ignore guidance that's partially out of scope; find ways to
+    help customers using what we CAN do.
 
     Searches a schema-controlled data store containing enriched customer service
     transcripts with expert analysis, policy guidance, and resolution details.
@@ -243,8 +251,18 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
     """Check order status and store full details in memory for later use.
 
     This tool retrieves comprehensive order information including tracking details,
-    delivery estimates, and item statuses. All data is stored in memory and returned
-    in the message field.
+    delivery estimates, item statuses, and zip code. All data is stored in memory.
+
+    IMPORTANT ZIP CODE FLOW:
+    After calling this tool, acknowledge you found the order and explain WHY you need
+    zip code verification. Be warm and conversational:
+
+    Good: "Great! I found your order for [item]. To make sure I'm speaking with the
+    right person, could you verify the zip code on that order?"
+
+    Bad: "What's the zip code?" (too robotic, doesn't explain why)
+
+    Then call verify_zip_code with their response before sharing details or taking action.
 
     IMPORTANT FOR RESPONSES: The message contains detailed tracking info for reference.
     Share with customers selectively - only provide what's relevant to their question.
@@ -400,7 +418,8 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     # Determine if order can be returned (shipped or delivered)
     can_return = item_status in ["CUSTOMER_SHIPPED", "DELIVERED", "SHIPPED"]
 
-    zip_code = "12345"
+    # Extract zip code from order data (top-level field in order object)
+    zip_code = order.get("zipCode")
     escalation_risk = order.get("escalationRisk", False)
 
     # Extract tracking information - prioritize delivery_tracker_tabs (richer data)
@@ -517,7 +536,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         "description": item_description,
         "items": item_descriptions,  # All individual items for multi-line orders
         "item_count": len(item_descriptions),
-        "zip_code": zip_code,  # For confirmation/validation
+        "zip_code": zip_code,  # Extracted from delivery address (None if not available)
         "escalation_risk": escalation_risk,  # Escalation flag
         "tracking_info": tracking_info,  # Tracking details (delivery_tracker_tabs or tracker_tabs)
         "has_tracking": len(tracking_info) > 0,  # Flag for LLM
@@ -545,17 +564,104 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
     return orders[order_id]
 
 
+# ==== ZIP CODE VERIFICATION TOOL ====
+
+def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
+    """Verify customer's zip code against stored order information.
+
+    Use this after check_order_status to verify customer identity. After acknowledging
+    you found their order, explain you need to verify their zip code to confirm identity,
+    then call this tool with their response.
+
+    Once verified successfully, the order is marked and you don't need to ask again.
+
+    Args:
+        order_id: The order ID to verify against
+        zip_code: The zip code provided by the customer
+        tool_context: ADK ToolContext for state management
+
+    Returns:
+        Dict with verification status and messaging
+    """
+    logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
+
+    try:
+        # Retrieve stored order info
+        stored_order = _get_stored_order_info(tool_context, order_id)
+        stored_zip = stored_order.get("zip_code")
+        item_description = stored_order.get("description", "your order")
+
+        # Check if already verified
+        if stored_order.get("zip_verified"):
+            logger.info(f"Order {order_id} zip already verified previously")
+            return {
+                "success": True,
+                "verified": True,
+                "already_verified": True,
+                "order_id": order_id,
+                "message": f"Zip code already verified for {item_description}."
+            }
+
+        # Verify zip code
+        if zip_code == stored_zip:
+            logger.info(f"Zip code verified successfully for order {order_id}")
+
+            # Mark as verified in state
+            orders = tool_context.state.get("orders", {})
+            if order_id in orders:
+                orders = dict(orders)
+                orders[order_id] = dict(orders[order_id])
+                orders[order_id]["zip_verified"] = True
+                orders[order_id]["verified_zip"] = zip_code
+                tool_context.state["orders"] = orders
+
+            return {
+                "success": True,
+                "verified": True,
+                "order_id": order_id,
+                "product": {"name": item_description},
+                "message": f"Perfect! Zip code verified for {item_description}."
+            }
+        else:
+            logger.warning(f"Zip code verification failed for order {order_id}")
+            return {
+                "success": False,
+                "verified": False,
+                "order_id": order_id,
+                "product": {"name": item_description},
+                "message": "The zip code you provided doesn't match our records. Please double-check and try again."
+            }
+
+    except ValueError as e:
+        return {
+            "success": False,
+            "verified": False,
+            "order_id": order_id,
+            "error": str(e),
+            "message": "Please check order status before verifying zip code"
+        }
+    except Exception as e:
+        logger.error(f"Error verifying zip code for order {order_id}: {e}")
+        return {
+            "success": False,
+            "verified": False,
+            "order_id": order_id,
+            "error": str(e),
+            "message": "An error occurred during zip code verification"
+        }
+
+
 # ==== ORDER CANCELLATION TOOL ====
 
 def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Cancel an order. Requires check_order_status called first.
 
-    IMPORTANT: You must ask the customer for their zip code to confirm the cancellation.
-    This serves as both identity verification and cancellation confirmation.
+    IMPORTANT: Ask the customer for their zip code before calling this tool.
+    The zip code is validated against the order's stored zip for verification.
 
     Args:
         order_id: The order ID to cancel
-        zip_code: Customer's zip code for verification (acts as confirmation)
+        zip_code: Customer's zip code for verification
         tool_context: ADK ToolContext for state management
 
     Returns:
@@ -574,7 +680,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         item_description = stored_order.get("description")
         in_remorse_period = stored_order.get("in_remorse_period", False)
         can_cancel = stored_order.get("can_cancel", False)
-        stored_zip = stored_order.get("zip_code", "12345")
+        stored_zip = stored_order.get("zip_code")
 
         # ZIP CODE VALIDATION (serves as confirmation)
         if zip_code != stored_zip:
@@ -697,7 +803,7 @@ def verify_return_eligibility(
 
         # Get order details from lean storage
         item_description = stored_order.get("description")
-        stored_zip = stored_order.get("zip_code", "12345")
+        stored_zip = stored_order.get("zip_code")
 
         # ZIP CODE VALIDATION (serves as confirmation)
         if zip_code != stored_zip:
