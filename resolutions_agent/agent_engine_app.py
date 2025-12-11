@@ -185,8 +185,6 @@ def deploy_agent_engine_app(
         ),
     )
 
-    # Set worker parallelism to 1
-    env_vars["NUM_WORKERS"] = "1"
     env_vars["GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY"] = "true"
     env_vars["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "false"
 
@@ -206,7 +204,7 @@ def deploy_agent_engine_app(
         min_instances=1,
         max_instances=10,
         resource_limits={"cpu": "4", "memory": "8Gi"},
-        container_concurrency=36,
+        container_concurrency=9,
     )
 
     agent_config = {
