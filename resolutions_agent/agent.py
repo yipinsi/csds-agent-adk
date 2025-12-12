@@ -551,6 +551,7 @@ NOTE: Once zip is verified with `verify_zip_code`, you don't need to ask for it 
 5.  Try general intent categories if specific ones fail
 6.  Ask clarifying question if motivation is unclear, then retry with refined intent
 7.  Exhaust all reasonable resolution guide variations
+8.  Retry any failed API calls reliably, checking errors inputting information like phone number or order ID
 
 **Escalation Format**:
 - "I understand you're looking for help with [specific issue]. Let me connect you with one of our associates who can assist you right away."
@@ -560,6 +561,7 @@ NOTE: Once zip is verified with `verify_zip_code`, you don't need to ask for it 
 
 **What NOT to Do**:
 -  Don't escalate after first failed RAG call - try alternatives first
+-  Don't escalate after first failed API call like phone number lookup, order status call, or cancellations - try variations and check inputs first then retry
 -  Don't escalate without trying related/broader intents
 -  Don't escalate when a simple clarification question could help refine the search
 -  Don't escalate if there are any resolution guides that could potentially help
@@ -615,5 +617,6 @@ code_pipeline_agent = LlmAgent(
 # For ADK tools compatibility, the root agent must be named `root_agent`
 
 root_agent = code_pipeline_agent
+
 
 
