@@ -99,8 +99,7 @@ async def create_adk_session(user_id, project, location, resource_id, access_tok
     create_payload = {
         "class_method": "async_create_session",
         "input": {
-            "user_id": user_id,
-            "expire_time": f"{12 * 60 * 60 * 10}s" # 12 hours
+            "user_id": user_id
         }
     }
     create_response = await HTTP_CLIENT.post(query_url, json=create_payload, headers=get_auth_headers(access_token))
@@ -241,6 +240,8 @@ async def call_adk_agent(user_utterance, user_id, session_id=None):
             #create new session
             new_session_id = await create_adk_session(user_id, project, location, resource_id, access_token)
             response, err = await query_adk_agent(api_url, user_id, user_utterance, new_session_id, access_token)
+            if err:
+                logger.error(f"FATAL: Retry after connection closed failed: {err}")
             
         return response, err
     except httpx.TimeoutException:
@@ -343,7 +344,14 @@ async def webhook(request: Request):
         adk_session_id = session_params.get("adk_session_id")
         adk_response, error = await call_adk_agent(user_utterance, user_id, session_id=adk_session_id)
         logger.info(f"ADK response: {adk_response}, error: {error}")
-
+        # TODO temporarily 500 fatal if error used for load testing
+        '''
+        if error is not None:
+            return JSONResponse(
+                        content={"error": "error"},
+                        status_code=500
+                    )
+        '''
         webhook_response = {
             "fulfillment_response": {
                 "messages": [
