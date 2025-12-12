@@ -3,6 +3,7 @@ import json
 import logging
 import httpx
 import re
+from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
@@ -98,7 +99,8 @@ async def create_adk_session(user_id, project, location, resource_id, access_tok
     create_payload = {
         "class_method": "async_create_session",
         "input": {
-            "user_id": user_id
+            "user_id": user_id,
+            "expire_time": f"{12 * 60 * 60 * 10}s" # 12 hours
         }
     }
     create_response = await HTTP_CLIENT.post(query_url, json=create_payload, headers=get_auth_headers(access_token))
