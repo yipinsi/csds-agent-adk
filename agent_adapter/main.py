@@ -1,23 +1,30 @@
 import os
 import json
 import logging
-import requests
+import httpx
 import re
-from typing import Dict, Any, Optional, Tuple, Callable
-from flask import Flask, request, jsonify
+from datetime import datetime, timezone, timedelta
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
 from google.auth import default
-from google.auth.transport.requests import Request
-from google.auth.exceptions import DefaultCredentialsError
+from google.auth.transport.requests import Request as AuthRequest
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = Flask(__name__)
-
 # --- Global variables ---
 ADK_AGENT_APP = None
 INIT_ERROR = None
+HTTP_CLIENT = None
+
+# --- Global static variables ---
+NO_RESPONSE_RECEIVED = "NO_RESPONSE_RECEIVED"
+CONNECTION_TIMEOUT = 120  # seconds
+CONNECTION_CLOSED = "CONNECTION_CLOSED"
+STREAMING_ERROR_CODE = 498
+CLOSED_MESSAGE ="the client has been closed"
 
 def initialize_vertex_ai():
     """Initialize Vertex AI client and agent app - called lazily"""
@@ -68,63 +75,84 @@ def get_access_token():
     """Get Google Cloud access token for API authentication"""
     try:
         credentials, _ = default()
-        request = Request()
-        credentials.refresh(request)
+        auth_request = AuthRequest()
+        credentials.refresh(auth_request)
         return credentials.token
     except Exception as e:
         logger.error(f"Failed to get access token: {e}")
         return None
 
-def call_adk_agent(user_utterance, user_id):
-    """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
-    try:
-        # Check if ADK agent is initialized
-        if not ADK_AGENT_APP:
-            return None, "ADK Agent not initialized"
+def get_adk_url(project, location, resource_id, streaming=False):
+    mode = "streamQuery?alt=sse" if streaming else "query"
+    return f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/reasoningEngines/{resource_id}:{mode}" 
 
-        # Get access token
-        access_token = get_access_token()
-        if not access_token:
-            return None, "Failed to authenticate with Google Cloud"
+def get_auth_headers(access_token):
+    return {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json"
+    }
 
-        # Construct the API endpoint URL
-        project = ADK_AGENT_APP["project"]
-        location = ADK_AGENT_APP["location"]
-        resource_id = ADK_AGENT_APP["resource_id"]
-
-        # Ensure session exists and get the actual session ID to use
-        actual_session_id = ensure_session_exists(user_id, access_token, project, location, resource_id)
-        if not actual_session_id:
-            return None, f"Failed to create or find session for user {user_id}"
-
-        # Use streaming query endpoint with async_stream_query class method
-        api_url = f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/reasoningEngines/{resource_id}:streamQuery?alt=sse"
-
-        # Prepare the request payload for async_stream_query
-        payload = {
-            "class_method": "async_stream_query",
-            "input": {
-                "user_id": user_id,
-                "session_id": actual_session_id,
-                "message": user_utterance
-            }
+async def create_adk_session(user_id, project, location, resource_id, access_token):
+    query_url = get_adk_url(project, location, resource_id)
+    # No existing sessions found, create a new one
+    logger.info(f"Creating new session for user {user_id}")
+    create_payload = {
+        "class_method": "async_create_session",
+        "input": {
+            "user_id": user_id
         }
+    }
+    create_response = await HTTP_CLIENT.post(query_url, json=create_payload, headers=get_auth_headers(access_token))
+    if create_response.status_code == 200:
+        result = create_response.json()
+        if result.get("output") and result["output"].get("id"):
+            new_session_id = result["output"]["id"]
+            logger.info(f"Successfully created session {new_session_id} for user {user_id}")
+            return new_session_id
+        else:
+            logger.error(f"Session created but no session_id returned: {result}")
+            return None
+    else:
+        logger.error(f"Failed to create session: {create_response.status_code} - {create_response.text}")
+        return None
 
-        # Make the streaming API request
-        headers = {
-            "Authorization": f"Bearer {access_token}",
-            "Content-Type": "application/json"
+async def delete_adk_session(user_id, session_id, project, location, resource_id, access_token):
+
+    query_url = get_adk_url(project, location, resource_id)
+    logger.info(f"Deleting session {session_id} for user {user_id}")
+    create_payload = {
+        "class_method": "async_delete_session",
+        "input": {
+            "user_id": user_id,
+            "session_id": session_id
+
         }
+    }
+    create_response = await HTTP_CLIENT.post(query_url, json=create_payload, headers=get_auth_headers(access_token))
+    if create_response.status_code == 200:
+        return True
+    else:
+        logger.error(f"Failed to delete session: {create_response.status_code} - {create_response.text}")
+        return False
+    
+async def query_adk_agent(api_url, user_id, user_utterance, actual_session_id, access_token):
 
-        logger.info(f"Calling ADK streaming API with session {actual_session_id}: {api_url}")
-        response = requests.post(api_url, json=payload, headers=headers, timeout=60, stream=True)
+    headers = get_auth_headers(access_token)
+    payload = {
+        "class_method": "async_stream_query",
+        "input": {
+            "user_id": user_id,
+            "session_id": actual_session_id,
+            "message": user_utterance
+        }
+    }
 
+    async with HTTP_CLIENT.stream('POST', api_url, json=payload, headers=headers) as response:
         if response.status_code == 200:
             # Collect the streaming response
             full_response = ""
-            for line in response.iter_lines():
+            async for line in response.aiter_lines():
                 if line:
-                    line = line.decode('utf-8')
                     logger.info(f"Streaming line: {line}")
                     # The streaming response is direct JSON, not prefixed with 'data: '
                     try:
@@ -135,8 +163,11 @@ def call_adk_agent(user_utterance, user_id):
                                 for part in data['content']['parts']:
                                     if 'text' in part:
                                         full_response += part['text']
-                            elif 'text' in data:
-                                full_response += data['text']
+                            elif 'code' in data and 'message' in data:
+                                # POSSIBLE ERROR CONDITION
+                                logger.error(f"Error in streaming response: {data['code']} - {data['message']}")
+                                if CLOSED_MESSAGE in data['message']:
+                                    return None, CONNECTION_CLOSED                                
                         else:
                             logger.warning(f"Unexpected streaming data format: {data}")
                     except json.JSONDecodeError:
@@ -156,17 +187,64 @@ def call_adk_agent(user_utterance, user_id):
             clean_text = re.sub(r'\s*<<(ESCALATE|RESOLVED)>>\s*', '', full_response).strip()
 
             return {
-                "text": clean_text if clean_text else "NO_RESPONSE",
+                "text": clean_text,
                 "session_id": actual_session_id,
                 "signal": signal
-            }, None
+            }, None if clean_text else NO_RESPONSE_RECEIVED
 
         else:
-            error_msg = f"ADK streaming API returned status {response.status_code}: {response.text}"
+            response_text = await response.aread()
+            error_msg = f"ADK streaming API returned status {response.status_code}: {response_text.decode()}"
             logger.error(error_msg)
             return None, error_msg
 
-    except requests.exceptions.Timeout:
+async def call_adk_agent(user_utterance, user_id, session_id=None):
+    """Call the ADK Reasoning Engine API using async_stream_query and proper session management"""
+    try:
+        # Check if ADK agent is initialized
+        if not ADK_AGENT_APP:
+            return None, "ADK Agent not initialized"
+
+        # Get access token
+        access_token = get_access_token()
+        if not access_token:
+            return None, "Failed to authenticate with Google Cloud"
+
+        # Construct the API endpoint URL
+        project = ADK_AGENT_APP["project"]
+        location = ADK_AGENT_APP["location"]
+        resource_id = ADK_AGENT_APP["resource_id"]
+
+        # Ensure session exists and get the actual session ID to use
+        if not session_id:
+            actual_session_id = await ensure_session_exists(user_id, access_token, project, location, resource_id)
+        else:
+            logger.info(f"Using provided session ID {session_id} for user {user_id}")
+            actual_session_id = session_id
+
+        if not actual_session_id:
+            return None, f"Failed to create or find session for user {user_id}"
+
+        # Use streaming query endpoint with async_stream_query class method
+        api_url = get_adk_url(project, location, resource_id, streaming=True)
+
+        logger.info(f"Calling ADK streaming API with session {actual_session_id}: {api_url}")
+        response, err = await query_adk_agent(api_url, user_id, user_utterance, actual_session_id, access_token)
+        # retry once if connection was closed
+        if err == CONNECTION_CLOSED:
+            logger.info("Retrying ADK streaming API call due to closed connection...")
+            #clear old session 
+            deleted = await delete_adk_session(user_id, actual_session_id, project, location, resource_id, access_token)
+            if deleted:
+                logger.info(f"Deleted session {actual_session_id} due to closed connection")
+            #create new session
+            new_session_id = await create_adk_session(user_id, project, location, resource_id, access_token)
+            response, err = await query_adk_agent(api_url, user_id, user_utterance, new_session_id, access_token)
+            if err:
+                logger.error(f"FATAL: Retry after connection closed failed: {err}")
+            
+        return response, err
+    except httpx.TimeoutException:
         error_msg = "ADK streaming API request timed out"
         logger.error(error_msg)
         return None, error_msg
@@ -176,7 +254,7 @@ def call_adk_agent(user_utterance, user_id):
         return None, error_msg
 
 
-def ensure_session_exists(user_id, access_token, project, location, resource_id):
+async def ensure_session_exists(user_id, access_token, project, location, resource_id):
     """Ensure that a session exists for the user, create it if it doesn't exist"""
     try:
         # First try to list sessions for the user to see what exists
@@ -194,7 +272,7 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
         }
 
         # Check existing sessions
-        response = requests.post(list_url, json=list_payload, headers=headers, timeout=30)
+        response = await HTTP_CLIENT.post(list_url, json=list_payload, headers=headers)
 
         if response.status_code == 200:
             result = response.json()
@@ -205,134 +283,75 @@ def ensure_session_exists(user_id, access_token, project, location, resource_id)
                 # Use the first available session
                 existing_session = sessions[0]
                 session_id = existing_session.get("id")
-                logger.info(f"Found existing session {session_id} for user {user_id}")
+                logger.info(f"Found existing session {existing_session} for user {user_id}")
                 return session_id
 
         # No existing sessions found, create a new one
         logger.info(f"Creating new session for user {user_id}")
-        create_payload = {
-            "class_method": "async_create_session",
-            "input": {
-                "user_id": user_id
-                # Don't provide session_id - let the system generate it
-            }
-        }
-
-        create_response = requests.post(list_url, json=create_payload, headers=headers, timeout=30)
-
-        if create_response.status_code == 200:
-            result = create_response.json()
-            if result.get("output") and result["output"].get("id"):
-                new_session_id = result["output"]["id"]
-                logger.info(f"Successfully created session {new_session_id} for user {user_id}")
-                return new_session_id
-            else:
-                logger.error(f"Session created but no session_id returned: {result}")
-                return None
-        else:
-            logger.error(f"Failed to create session: {create_response.status_code} - {create_response.text}")
-            return None
+        return await create_adk_session(user_id, project, location, resource_id, access_token)
 
     except Exception as e:
         logger.error(f"Error ensuring session exists: {e}")
         return None
 
-# Validation
-from functools import wraps
-def ensure_json_body() -> Callable:
-    """Decorator that validates JSON body and passes it as first argument to the decorated function"""
-    def decorator(f: Callable) -> Callable:
-        @wraps(f)
-        def decorated_function(*args: Any, **kwargs: Any) -> Any:
-            data = request.get_json(silent=True)
-            if not data:
-                return jsonify({"error": "Invalid JSON"}), 400
-            return f(data, *args, **kwargs)
-        return decorated_function
-    return decorator
+# --- Initialize FastAPI app with lifespan ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global HTTP_CLIENT
+    # Startup
+    logger.info("Initializing Vertex AI at startup...")
+    initialize_vertex_ai()
+    logger.info("Creating shared HTTP client...")
+    HTTP_CLIENT = httpx.AsyncClient(timeout=120.0)
+    yield
+    # Shutdown
+    logger.info("Shutting down...")
+    if HTTP_CLIENT:
+        await HTTP_CLIENT.aclose()
+        logger.info("HTTP client closed")
+
+app = FastAPI(lifespan=lifespan)
 
 # --- Health Check Endpoint ---
-@app.route('/health', methods=['GET'])
-def health_check():
+@app.get('/health')
+async def health_check():
     """Health check endpoint for startup probe"""
-    return jsonify({
+    return {
         "status": "healthy",
         "service": "adk-adapter-api",
         "vertex_ai_initialized": ADK_AGENT_APP is not None,
         "initialization_error": INIT_ERROR
-    }), 200
+    }
 
-# --- Session Management & Query Logic ---
-
-@app.route('/query_agent', methods=['POST'])
-@ensure_json_body()
-def query_agent(data: Dict[str, Any]):
-    if not ADK_AGENT_APP:
-        error_response = {
-            "error": "ADK Agent not available",
-            "details": INIT_ERROR if INIT_ERROR else "Service not initialized",
-            "adk_response_text": "I apologize, but the agent service is currently unavailable. Please try again later.",
-            "conversation_signal": "escalate"
-        }
-        return jsonify(error_response), 503
-
+# --- Webhook Endpoint ---
+@app.post('/webhook')
+async def webhook(request: Request):
     try:
-        # Extract required data from Dialogflow CX request
-        user_utterance = data.get('user_utterance')
-        user_id = data.get('session_id')
-
-        if not all([user_utterance, user_id]):
-            return jsonify({"error": "Missing required fields (user_utterance, user_id)"}), 400
-        logger.info(f"Processing query for user {user_id}")
-
-        # Call the ADK Reasoning Engine API with proper session management
-        adk_response, error = call_adk_agent(user_utterance, user_id)
-        logger.info(f"ADK response: {adk_response}, error: {error}")
-
-        if error:
-            logger.error(f"ADK API error: {error}")
-            return jsonify({
-                "error": "ADK API unavailable",
-                "details": error,
-                "adk_response_text": "I apologize, but I'm having trouble processing your request right now. Please try again later.",
-                "status": "error",
-                "conversation_signal": "escalate"
-            }), 503
-
-        return jsonify({
-            "adk_response_text": adk_response["text"],
-            "session_id": adk_response["session_id"],
-            "status": "success",
-            "conversation_signal": adk_response["signal"]
-        })
-
+        data = await request.json()
     except Exception as e:
-        logger.error(f"Unhandled exception during query: {e}")
-        return jsonify({
-            "error": "Internal server error",
-            "adk_response_text": "I encountered an error processing your request. Please try again.",
-            "conversation_signal": "escalate"
-        }), 500
-
-@app.route('/webhook', methods=['POST'])
-@ensure_json_body()
-def webhook(data: Dict[str, Any]):
-    if not data:
-        return jsonify({"error": "Invalid JSON body"}), 400
+        raise HTTPException(status_code=400, detail=f"Invalid JSON body: {str(e)}")
 
     tag = data.get("fulfillmentInfo", {}).get("tag", "unknown")
     session_info = data.get("sessionInfo", {})
     session_params = session_info.get("parameters", {})
     session_id = session_info.get("session", "")
-
     try:
-        session_name = session_id.split('/')[-1]
+        # use Dialogflow session id as user_id
+        user_id = session_id.split('/')[-1]
         user_utterance = data.get("text", "")
         logger.info(f"received webhook request {tag}, {session_info}, {user_utterance}, {session_params}")
 
-        adk_response, error = call_adk_agent(user_utterance, session_name)
+        adk_session_id = session_params.get("adk_session_id")
+        adk_response, error = await call_adk_agent(user_utterance, user_id, session_id=adk_session_id)
         logger.info(f"ADK response: {adk_response}, error: {error}")
-
+        # TODO temporarily 500 fatal if error used for load testing
+        '''
+        if error is not None:
+            return JSONResponse(
+                        content={"error": "error"},
+                        status_code=500
+                    )
+        '''
         webhook_response = {
             "fulfillment_response": {
                 "messages": [
@@ -344,7 +363,7 @@ def webhook(data: Dict[str, Any]):
                 ]
             },
             "session_info": {
-                "session": session_name,
+                "session": user_id,
                 "parameters": {
                     "adk_session_id": adk_response["session_id"] if adk_response else None,
                     "adk_error": error if error is not None else None,
@@ -353,28 +372,26 @@ def webhook(data: Dict[str, Any]):
             }
         }
 
-        return jsonify(webhook_response)
+        return webhook_response
     except Exception as e:
         logger.error(f"Unhandled exception during query: {e}")
-        return jsonify({
-            "error": "Internal server error",
-        }), 500
+        return JSONResponse(
+            content={"error": "Internal server error"},
+            status_code=500
+        )
 
-@app.route('/', methods=['GET'])
-def root():
+@app.get('/')
+async def root():
     """Root endpoint for basic connectivity check"""
-    return jsonify({
+    return {
         "service": "adk-adapter-api",
         "status": "running",
         "endpoints": ["/health", "/query_agent"]
-    })
-
-# Initialize Vertex AI when module is imported (for Cloud Run/Gunicorn)
-logger.info("Initializing Vertex AI at module import...")
-initialize_vertex_ai()
+    }
 
 if __name__ == '__main__':
+    import uvicorn
     # Cloud Run requires binding to 0.0.0.0 and using the $PORT env var
     port = int(os.environ.get('PORT', 8080))
     logger.info(f"Starting ADK Adapter API on port {port}")
-    app.run(debug=True, host='0.0.0.0', port=port)
+    uvicorn.run(app, host='0.0.0.0', port=port)

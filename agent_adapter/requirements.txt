@@ -1,5 +1,5 @@
-Flask
-gunicorn
+fastapi
+uvicorn[standard]
 google-cloud-aiplatform
 google-auth
-requests
+httpx
