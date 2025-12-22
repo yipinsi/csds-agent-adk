@@ -8,7 +8,10 @@ from resolutions_agent.tools.tools import (
     check_order_status,
     verify_zip_code,
     cancel_order,
+    get_product_details,
 )
+from resolutions_agent.tools.product import product_toolset
+
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
@@ -602,6 +605,7 @@ code_pipeline_agent = LlmAgent(
         check_order_status,
         verify_zip_code,
         cancel_order,
+        product_toolset,
         # search_stores_by_zipcode,
         # Debug tools (remove in production)
         # debug_show_state,
