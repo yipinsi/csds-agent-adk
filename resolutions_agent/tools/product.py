@@ -28,8 +28,8 @@ servers:
 - url: {config.base_url}
   description: Generated server url
 tags:
-- name: Get Product Availability
-  description: API for getting in store and online availability
+- name: Get Product Details by ID
+  description: API to get product details by product ID including availability in stores
 paths:
   
   /api/v1/product/{{productId}}:
