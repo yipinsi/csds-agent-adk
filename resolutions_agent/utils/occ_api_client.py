@@ -11,7 +11,6 @@ class OCCSettings(BaseSettings):
     SESSION_ID: str 
 
 config = OCCSettings() # type: ignore
-print(config)
 
 def headers_config(config: OCCSettings) -> Dict[str, str]:
     return {

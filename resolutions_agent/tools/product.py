@@ -19,7 +19,6 @@ class ProductSettings(BaseSettings):
 
 config = ProductSettings() # type: ignore
 
-
 spec =f"""openapi: 3.0.1
 info:
   title: OpenAPI definition

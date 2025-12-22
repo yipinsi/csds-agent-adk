@@ -8,7 +8,6 @@ from resolutions_agent.tools.tools import (
     check_order_status,
     verify_zip_code,
     cancel_order,
-    get_product_details,
 )
 from resolutions_agent.tools.product import product_toolset
 
