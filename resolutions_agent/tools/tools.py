@@ -17,7 +17,7 @@ from ..utils import (
     get_order_by_id,
     apply_order_cancellation,
     check_cancel_eligibility,
-    search_orders_by_phone
+    search_orders_by_phone,
 )
 
 from ..utils.vertex_search_client import search_user_motivations, format_search_results
@@ -25,36 +25,6 @@ from ..utils.vertex_search_client import search_user_motivations, format_search_
 logger = logging.getLogger(__name__)
 
 VERTEX_SEARCH_LOCATION = 'global'
-
-
-def get_product_details(product_id: str) -> Dict[str, Any]:
-    """Retrieve detailed product information by product ID.
-
-    Args:
-        product_id: The product ID to look up
-
-    Returns:
-        Dict containing product information
-    """
-    logger.info(f'TOOL USED: get_product_details for {product_id}')
-
-    try:
-        product_info = get_product_info(product_id)
-        logger.info(f'Retrieved product info for {product_id}')
-        return {
-            "success": True,
-            "product_id": product_id,
-            "product_info": product_info,
-            "message": f"Retrieved product information for product ID {product_id}."
-        }
-    except Exception as e:
-        logger.error(f"Error retrieving product info for {product_id}: {e}")
-        return {
-            "success": False,
-            "product_id": product_id,
-            "error": str(e),
-            "message": f"Unable to retrieve product information for product ID {product_id}."
-        }
 
 def _get_vertex_search_engine_id() -> str:
     """Lazily retrieves and validates the Vertex Search Engine ID.
