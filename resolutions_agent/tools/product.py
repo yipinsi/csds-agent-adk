@@ -1,4 +1,3 @@
-import os
 from google.adk.tools.openapi_tool.openapi_spec_parser.openapi_toolset import OpenAPIToolset
 from fastapi.openapi.models import OAuth2, SecuritySchemeType,OAuthFlowClientCredentials, OAuthFlows, HTTPBearer
 from google.adk.auth import AuthCredential, AuthCredentialTypes, OAuth2Auth
@@ -15,7 +14,6 @@ class ProductSettings(BaseSettings):
     client_id: str
     client_secret: str
     scope: str
-    info_path: str
 
 config = ProductSettings() # type: ignore
 
