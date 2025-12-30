@@ -5,22 +5,7 @@ from google.protobuf.json_format import MessageToDict
 
 from .occ_api_client import get_order_by_id, apply_order_cancellation, check_cancel_eligibility, search_orders_by_phone
 
-import requests
-
-def get_token(client_id, client_secret, scope, token_url=None):
-  if token_url is None:
-    token_url = "https://identity.service.homedepot.dev/oauth2/v1/token"
-  resp = requests.post(
-    token_url,
-    data={
-      "grant_type": "client_credentials",
-      "client_id": client_id,
-      "client_secret": client_secret,
-      "scope": scope,
-    },
-  )
-  resp.raise_for_status()
-  return resp.json()["access_token"]
+from .auth_manager import get_token, authenticated, AuthManager, ClientConfig
 
 def read_instructions_from_file(filepath):
     """Reads the content of a file and returns it as a string."""

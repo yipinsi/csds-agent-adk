@@ -1,10 +1,42 @@
-from google.adk.tools.openapi_tool.openapi_spec_parser.openapi_toolset import OpenAPIToolset
-from fastapi.openapi.models import OAuth2, SecuritySchemeType,OAuthFlowClientCredentials, OAuthFlows, HTTPBearer
-from google.adk.auth import AuthCredential, AuthCredentialTypes, OAuth2Auth
-from google.adk.auth.auth_credential import HttpAuth, HttpCredentials
+import requests
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from ..utils import get_token
+from typing import Optional
+from google.adk.tools import ToolContext
+from ..utils import authenticated, ClientConfig, AuthManager
 
+
+class Availability(BaseModel):
+    """Availability information"""
+    buffered_availability: Optional[str] = Field(None, description="Buffered availability quantity")
+    unbuffered_availability: Optional[str] = Field(None, description="Unbuffered availability quantity")
+
+
+class Location(BaseModel):
+    """Location information for a product"""
+    location_id: Optional[str] = Field(None, description="Unique identifier for the location")
+    location_type: Optional[str] = Field(None, description="Type of location (store, warehouse, etc.)")
+    price: Optional[str] = Field(None, description="Price at this location")
+    availability: Optional[Availability] = Field(None, description="Availability information at this location")
+
+
+class ProductInfoResponse(BaseModel):
+    """Product information response model"""
+    item_id: Optional[str] = Field(None, description="The item identifier")
+    product_type: Optional[str] = Field(None, description="Type of the product")
+    product_name: Optional[str] = Field(None, description="Name of the product")
+    brand_name: Optional[str] = Field(None, description="Brand name")
+    product_image_url: Optional[str] = Field(None, description="URL to the product image")
+    product_url: Optional[str] = Field(None, description="URL to the product page")
+    uom: Optional[str] = Field(None, description="Unit of measure")
+    supplemental_dimensions: Optional[dict[str, str]] = Field(None, description="Additional dimensional information")
+    assembly_required: Optional[bool] = Field(None, description="Whether assembly is required")
+    pdf_resources: Optional[dict[str, str]] = Field(None, description="PDF resource links")
+    colors: Optional[dict[str, str]] = Field(None, description="Available colors")
+    protection_plan_super_sku: Optional[str] = Field(None, description="Protection plan super SKU")
+    selling_channels: Optional[list[str]] = Field(None, description="Channels where the product is sold")
+    locations: Optional[list[Location]] = Field(None, description="Available locations for the product")
+    special_order: Optional[bool] = Field(None, description="Whether this is a special order item")
 
 
 class ProductSettings(BaseSettings):    
@@ -13,184 +45,50 @@ class ProductSettings(BaseSettings):
     base_url: str 
     client_id: str
     client_secret: str
+    token_url: str
     scope: str
 
 config = ProductSettings() # type: ignore
 
-spec =f"""openapi: 3.0.1
-info:
-  title: OpenAPI definition
-  version: v0
-servers:
-- url: {config.base_url}
-  description: Generated server url
-tags:
-- name: Get Product Details by ID
-  description: API to get product details by product ID including availability in stores
-paths:
-  
-  /api/v1/product/{{productId}}:
-    get:
-      tags:
-      - product-search-by-id
-      operationId: getProductSearchByID
-      parameters:
-      - name: productId
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: zipCode
-        in: query
-        description: 5 digit zip code to check store availability
-        required: true
-        schema:
-          type: string          
-      - name: sessionId
-        in: header
-        required: true        
-        schema:
-          type: string
-          default: 'product-session-id'
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductInfoResponse'
-components:
-  schemas:
-    ProductInfoResponse:
-      type: object
-      properties:
-        itemId:
-          type: string
-          description: The item identifier
-        productType:
-          type: string
-          description: Type of the product
-        productName:
-          type: string
-          description: Name of the product
-        brandName:
-          type: string
-          description: Brand name
-        productImageURL:
-          type: string
-          format: uri
-          description: URL to the product image
-        productURL:
-          type: string
-          format: uri
-          description: URL to the product page
-        uom:
-          type: string
-          description: Unit of measure
-        supplementalDimensions:
-          type: object
-          additionalProperties:
-            type: string
-          description: Additional dimensional information
-        assemblyRequired:
-          type: boolean
-          description: Whether assembly is required
-        pdfResources:
-          type: object
-          additionalProperties:
-            type: string
-          description: PDF resource links
-        colors:
-          type: object
-          additionalProperties:
-            type: string
-          description: Available colors
-        protectionPlanSuperSku:
-          type: string
-          description: Protection plan super SKU
-        sellingChannels:
-          type: array
-          items:
-            type: string
-          description: Channels where the product is sold
-        locations:
-          type: array
-          items:
-            $ref: '#/components/schemas/Location'
-          description: Available locations for the product
-        specialOrder:
-          type: boolean
-          description: Whether this is a special order item
-      description: Product information response model
-
-    Location:
-      type: object
-      properties:
-        locationId:
-          type: string
-          description: Unique identifier for the location
-        locationType:
-          type: string
-          description: Type of location (store, warehouse, etc.)
-        price:
-          type: string
-          description: Price at this location
-        availability:
-          $ref: '#/components/schemas/Availability'
-          description: Availability information at this location
-      description: Location information for a product
-
-    Availability:
-      type: object
-      properties:
-        bufferedAvailability:
-          type: string
-          description: Buffered availability quantity
-        unbufferedAvailability:
-          type: string
-          description: Unbuffered availability quantity
-      description: Availability information
-
-"""
-
-'''
-TODO
-waiting on resolution https://github.com/google/adk-python/issues/1475
-
-auth_scheme = OAuth2(
-    type=SecuritySchemeType.oauth2,
-    flows=OAuthFlows(
-        clientCredentials=OAuthFlowClientCredentials(
-            tokenUrl=os.getenv("TOKEN_URI"), 
-            scopes={
-                os.getenv("PRODUCT_SCOPE"): "Product Webhook Consumer scope"
-            },
-        )
-    )
-)
-
-auth_credential = AuthCredential(
-    auth_type=AuthCredentialTypes.OAUTH2,
-    oauth2=OAuth2Auth(
-        client_id=os.getenv("PRODUCT_CLIENT_ID"),  # YOUR_OAUTH_CLIENT_ID
-        client_secret=os.getenv("PRODUCT_CLIENT_SECRET"),  # YOUR_OAUTH_CLIENT_SECRET
-    ),
-)
-'''
-
-
-auth_credential = AuthCredential(
-    auth_type=AuthCredentialTypes.HTTP,
-    http=HttpAuth(
-      scheme="bearer",
-      credentials=HttpCredentials(token=get_token(config.client_id, config.client_secret,config.scope)),
-    ),
+product_client = ClientConfig(
+    client_id=config.client_id,
+    client_secret=config.client_secret,
+    scopes=[config.scope],
+    token_url=config.token_url
   )
+auth_manager = AuthManager()
+auth_manager.register_client('product_client', product_client)
 
-product_toolset = OpenAPIToolset(
-    spec_str=spec, 
-    spec_str_type="yaml",
-    auth_scheme=HTTPBearer(bearerFormat="jwt"),
-    auth_credential=auth_credential
-)
-
+@authenticated('product_client')
+def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
+    """Retrieves detailed product information including availability by product ID and zipcode.
+    
+    Use this tool when a customer asks about a specific product, needs to check
+    product availability, pricing, or wants product details. The product ID
+    is typically mentioned in order details or can be extracted from customer
+    queries about specific items.
+    
+    Args:
+        product_id (str): The unique identifier for the product (SKU/Item ID).
+        zipcode (str): The customer's zipcode to check local availability and pricing.
+    
+    Returns:
+        dict: A dictionary containing:
+            - item_id: Product identifier
+            - product_name: Name of the product
+            - brand_name: Brand name
+            - product_image_url: URL to product image
+            - product_url: Link to product page
+            - price: Price information
+            - locations: List of store locations with availability
+            - assembly_required: Whether assembly is needed
+            - special_order: Whether it's a special order item
+            - And other product details
+    """
+    auth_headers = kwargs.get('auth_headers', {})
+    response = requests.get(
+        f"{config.base_url}/api/v1/product/{product_id}",
+        params={"zipCode": zipcode},
+        headers={**auth_headers,"sessionId": 'hardcoded-session-id'}
+    )
+    return response.json()

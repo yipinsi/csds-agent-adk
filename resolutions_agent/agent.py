@@ -9,7 +9,7 @@ from resolutions_agent.tools.tools import (
     verify_zip_code,
     cancel_order,
 )
-from resolutions_agent.tools.product import product_toolset
+from resolutions_agent.tools.product import get_product_by_id
 
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
@@ -488,6 +488,11 @@ Agent: "Let me look that up! What's your phone number, or order ID?"
 
 ## Tool Flow (CRITICAL)
 
+**Product Search and availability**
+1. Ask for product ID and zip code
+2. Call `get_product_by_id` with product ID and zip code
+3. Share product availability and details with customer
+
 **Identifying Order Info**: Phone numbers are 10 digits (e.g., "5551234567"). Order IDs start with letters like "W" or "WN" followed by numbers (e.g., "W536416073", "WN12345678"). If customer provides phone number, use `lookup_orders_by_phone`. If they provide order ID, use `check_order_status`.
 
 **For Cancellations**:
@@ -604,7 +609,7 @@ code_pipeline_agent = LlmAgent(
         check_order_status,
         verify_zip_code,
         cancel_order,
-        product_toolset,
+        get_product_by_id,
         # search_stores_by_zipcode,
         # Debug tools (remove in production)
         # debug_show_state,
