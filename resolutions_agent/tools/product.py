@@ -45,7 +45,11 @@ class ProductInfoResponse(BaseModel):
 
 
 class ProductSettings(BaseSettings):    
-    model_config = SettingsConfigDict(env_prefix='product_', env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        env_prefix='product_', 
+        env_file_encoding="utf-8",
+        extra='ignore'
+    )
 
     base_url: str 
     client_id: str
