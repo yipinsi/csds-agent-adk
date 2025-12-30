@@ -1,24 +1,18 @@
 from typing import Any, Dict
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import os
 import requests
 
-class OCCSettings(BaseSettings):    
-    model_config = SettingsConfigDict(
-        env_prefix='occ_', 
-        env_file_encoding="utf-8",
-        extra='ignore'
-    )
+# API Configuration
+BASE_URL = os.environ.get("OCC_BASE_URL")
+STATIC_AUTH_GUID = os.environ.get("OCC_STATIC_AUTH_GUID")
+SESSION_ID = os.environ.get("OCC_SESSION_ID")
 
-    base_url: str
-    static_auth_guid: str
-    session_id: str 
-
-config = OCCSettings() # type: ignore
-
-def headers_config(config: OCCSettings) -> Dict[str, str]:
+def headers_config() -> Dict[str, str]:
+    if not STATIC_AUTH_GUID or not SESSION_ID:
+        raise ValueError("OCC_STATIC_AUTH_GUID and OCC_SESSION_ID environment variables must be set")
     return {
-        "staticAuthGuid": config.static_auth_guid,
-        "sessionId": config.session_id,
+        "staticAuthGuid": STATIC_AUTH_GUID,
+        "sessionId": SESSION_ID,
     }
 
 
@@ -35,8 +29,8 @@ def search_orders_by_phone(phone_number: str, limit: int = 4) -> Dict[str, Any]:
     Raises:
         requests.HTTPError: If API request fails
     """
-    url = f"{config.base_url}/api/orders/by-phone/{phone_number}"
-    resp = requests.get(url, headers=headers_config(config), params={"limit": limit}, timeout=15)
+    url = f"{BASE_URL}/api/orders/by-phone/{phone_number}"
+    resp = requests.get(url, headers=headers_config(), params={"limit": limit}, timeout=15)
     resp.raise_for_status()
     return resp.json()
 
@@ -53,8 +47,8 @@ def get_order_by_id(order_id: str) -> Dict[str, Any]:
     Raises:
         requests.HTTPError: If API request fails
     """
-    url = f"{config.BASE_URL}/api/orders/{order_id}"
-    resp = requests.get(url, headers=headers_config(config), timeout=15)
+    url = f"{BASE_URL}/api/orders/{order_id}"
+    resp = requests.get(url, headers=headers_config(), timeout=15)
     resp.raise_for_status()
     return resp.json()
 
@@ -71,8 +65,8 @@ def check_cancel_eligibility(order_number: str) -> bool:
     Raises:
         requests.HTTPError: If API request fails
     """
-    url = f"{config.BASE_URL}/api/orders/{order_number}/cancel/eligibility"
-    resp = requests.get(url, headers=headers_config(config), timeout=15)
+    url = f"{BASE_URL}/api/orders/{order_number}/cancel/eligibility"
+    resp = requests.get(url, headers=headers_config(), timeout=15)
     resp.raise_for_status()
     return resp.json()
 
@@ -89,7 +83,7 @@ def apply_order_cancellation(order_number: str) -> str:
     Raises:
         requests.HTTPError: If API request fails
     """
-    url = f"{config.BASE_URL}/api/orders/{order_number}/cancel/apply"
-    resp = requests.post(url, headers=headers_config(config), timeout=15)
+    url = f"{BASE_URL}/api/orders/{order_number}/cancel/apply"
+    resp = requests.post(url, headers=headers_config(), timeout=15)
     resp.raise_for_status()
     return resp.text.strip('"')

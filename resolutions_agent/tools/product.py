@@ -1,6 +1,6 @@
+import os
 import requests
 from pydantic import BaseModel, Field, ConfigDict
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 from google.adk.tools import ToolContext
 from ..utils import authenticated, ClientConfig, AuthManager
@@ -44,27 +44,19 @@ class ProductInfoResponse(BaseModel):
     special_order: Optional[bool] = Field(None, alias="specialOrder", description="Whether this is a special order item")
 
 
-class ProductSettings(BaseSettings):    
-    model_config = SettingsConfigDict(
-        env_prefix='product_', 
-        env_file_encoding="utf-8",
-        extra='ignore'
-    )
-
-    base_url: str 
-    client_id: str
-    client_secret: str
-    token_url: str
-    scope: str
-
-config = ProductSettings() # type: ignore
+# API Configuration
+BASE_URL = os.environ.get("PRODUCT_BASE_URL")
+CLIENT_ID = os.environ.get("PRODUCT_CLIENT_ID")
+CLIENT_SECRET = os.environ.get("PRODUCT_CLIENT_SECRET")
+TOKEN_URL = os.environ.get("PRODUCT_TOKEN_URL")
+SCOPE = os.environ.get("PRODUCT_SCOPE")
 
 auth_manager = AuthManager()
 auth_manager.register_client('product_client', ClientConfig(
-    client_id=config.client_id,
-    client_secret=config.client_secret,
-    scopes=[config.scope],
-    token_url=config.token_url
+    client_id=CLIENT_ID,
+    client_secret=CLIENT_SECRET,
+    scopes=[SCOPE],
+    token_url=TOKEN_URL
   ))
 
 @authenticated('product_client')
@@ -101,7 +93,7 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
         session_id = session.id if hasattr(session, 'id') else str(session)
     
     response = requests.get(
-        f"{config.base_url}/api/v1/product/{product_id}",
+        f"{BASE_URL}/api/v1/product/{product_id}",
         params={"zipCode": zipcode},
         headers={**auth_headers,"sessionId": session_id}
     )    
