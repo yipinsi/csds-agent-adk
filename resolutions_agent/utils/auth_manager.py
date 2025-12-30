@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 import requests
 from functools import wraps
+import time
 
 def controlled(cls):
     instances = {}
@@ -10,18 +11,22 @@ def controlled(cls):
         return instances[cls]
     return wrapper
 
+class TokenData(BaseModel):
+    access_token: str
+    token_type: str
+    expires_at: int
+    obtained_at: int
+
 class ClientConfig(BaseModel):
     client_id: str 
     scopes: list[str]
     client_secret: str
     token_url: str
-    access_token: str | None = None
-    expire_at: int | None = None
-
-
-def get_token(client_id, client_secret, scope, token_url=None) -> str:
+    access_token: TokenData | None = None
+    
+def _get_token(client_id, client_secret, scope, token_url=None) -> TokenData:
   if token_url is None:
-    token_url = "https://identity.service.homedepot.dev/oauth2/v1/token"
+    raise ValueError("token_url must be provided to obtain token.")
   resp = requests.post(
     token_url,
     data={
@@ -32,8 +37,13 @@ def get_token(client_id, client_secret, scope, token_url=None) -> str:
     },
   )
   resp.raise_for_status()
-  return resp.json()["access_token"]
-
+  grant = resp.json()
+  return TokenData(
+    access_token=grant["access_token"],
+    token_type=grant["token_type"],
+    expires_at=int(time.time() + grant["expires_in"]), 
+    obtained_at=int(time.time())
+  )
 
 @controlled
 class AuthManager:
@@ -58,18 +68,25 @@ def authenticated(client_name: str):
             
             if client.access_token is None:
                 print("Fetching new access token...")
-                token_data = get_token(
+                token_data = _get_token(
                     client_id=client.client_id,
                     client_secret=client.client_secret,
                     scope=" ".join(client.scopes),
                     token_url=client.token_url
-                )
-                print(token_data)
+                )            
                 client.access_token = token_data
-                # Here you would set expire_at based on token_data if available
+            elif time.time() >= client.access_token.expires_at - 300: # Refresh token 5 minutes before expiry
+                print("Refreshing access token...")
+                token_data = _get_token(
+                    client_id=client.client_id,
+                    client_secret=client.client_secret,
+                    scope=" ".join(client.scopes),
+                    token_url=client.token_url
+                )            
+                client.access_token = token_data
 
             kwargs['access_token'] = client.access_token
-            kwargs['auth_headers'] = {"Authorization": f"Bearer {client.access_token}"}
+            kwargs['auth_headers'] = {"Authorization": f"Bearer {client.access_token.access_token}"}
             return func(*args, **kwargs)
         return wrapper
     return decorator
