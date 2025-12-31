@@ -53,18 +53,18 @@ SCOPE = os.environ.get("PRODUCT_SCOPE")
 
 auth_manager = AuthManager()
 
-def _ensure_product_client_registered(client_id:str, client_secret:str,
-                                      token_url:str, scope:str):
-    """Lazily register product client when first needed."""
-    if auth_manager.get_client('product_client') is None:
-        auth_manager.register_client('product_client', ClientConfig(
-            client_id=client_id,
-            client_secret=client_secret,
-            scopes=[scope],
-            token_url=token_url
-        ))
+def _get_product_client_config() -> ClientConfig:
+    """Factory function to create product client configuration."""
+    if not all([CLIENT_ID, CLIENT_SECRET, TOKEN_URL, SCOPE]):
+        raise ValueError("Product API configuration missing. Required: PRODUCT_CLIENT_ID, PRODUCT_CLIENT_SECRET, PRODUCT_TOKEN_URL, PRODUCT_SCOPE")
+    return ClientConfig(
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        scopes=[SCOPE],
+        token_url=TOKEN_URL
+    )
 
-@authenticated('product_client')
+@authenticated('product_client', config_factory=_get_product_client_config)
 def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
     """Retrieves detailed product information including availability by product ID and zipcode.
     
@@ -90,8 +90,6 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
             - special_order: Whether it's a special order item
             - And other product details
     """
-    _ensure_product_client_registered(client_id=CLIENT_ID, client_secret=CLIENT_SECRET,
-                                      token_url=TOKEN_URL, scope=SCOPE)
     auth_headers = kwargs.get('auth_headers', {})
 
     session_id = 'default-session'

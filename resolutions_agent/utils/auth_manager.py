@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 import requests
 from functools import wraps
+from typing import Callable
 import time
 
 def controlled(cls):
@@ -18,10 +19,10 @@ class TokenData(BaseModel):
     obtained_at: int
 
 class ClientConfig(BaseModel):
-    client_id: str 
-    scopes: list[str]
-    client_secret: str
-    token_url: str
+    client_id: str | None
+    scopes: list[str] = []
+    client_secret: str | None
+    token_url: str | None
     access_token: TokenData | None = None
     
 def _get_token(client_id, client_secret, scope, token_url=None) -> TokenData:
@@ -56,15 +57,25 @@ class AuthManager:
     def get_client(self, name: str) -> ClientConfig | None:
         return self.clients.get(name)
     
+AuthConfigFactory = Callable[[], ClientConfig]
 
-def authenticated(client_name: str):
+def authenticated(client_name: str, config_factory: AuthConfigFactory | None = None):
     manager = AuthManager()
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
             client = manager.get_client(client_name)
             if client is None:
-                raise ValueError(f"Client '{client_name}' not registered in AuthManager.")
+                if config_factory is not None:
+                    # Lazy registration using factory function
+                    config = config_factory()
+                    manager.register_client(client_name, config)
+                    client = manager.get_client(client_name)
+                else:
+                    raise ValueError(f"Client '{client_name}' not registered in AuthManager.")
+            
+            if client is None:
+                raise ValueError(f"Client '{client_name}' registration failed.")
             
             if client.access_token is None:
                 print("Fetching new access token...")
