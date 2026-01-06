@@ -1,9 +1,12 @@
 import os
+import logging
 import requests
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from typing import Optional
 from google.adk.tools import ToolContext
 from ..utils import authenticated, ClientConfig, AuthManager
+
+logger = logging.getLogger(__name__)
 
 class Availability(BaseModel):
     """Availability information"""
@@ -67,16 +70,16 @@ def _get_product_client_config() -> ClientConfig:
 @authenticated('product_client', config_factory=_get_product_client_config)
 def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
     """Retrieves detailed product information including availability by product ID and zipcode.
-    
+
     Use this tool when a customer asks about a specific product, needs to check
     product availability, pricing, or wants product details. The product ID
     is typically mentioned in order details or can be extracted from customer
     queries about specific items.
-    
+
     Args:
         product_id (str): The unique identifier for the product (SKU/Item ID).
         zipcode (str): The customer's zipcode to check local availability and pricing.
-    
+
     Returns:
         dict: A dictionary containing:
             - item_id: Product identifier
@@ -89,19 +92,33 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
             - assembly_required: Whether assembly is needed
             - special_order: Whether it's a special order item
             - And other product details
+
+    Raises:
+        requests.HTTPError: If API request fails
+        ValidationError: If response validation fails
     """
+    logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     auth_headers = kwargs.get('auth_headers', {})
 
+    # Extract session ID using defensive pattern to handle ADK API changes
     session_id = 'default-session'
-    if hasattr(tool_context, '_invocation_context'):
-        session = tool_context._invocation_context.session      
-        session_id = session.id if hasattr(session, 'id') else str(session)
-    
+    invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
+        tool_context, 'invocation_context', None
+    )
+    if invocation_context:
+        session = getattr(invocation_context, 'session', None)
+        if session:
+            session_id = session.id if hasattr(session, 'id') else str(session)
+
     response = requests.get(
         f"{BASE_URL}/api/v1/product/{product_id}",
         params={"zipCode": zipcode},
-        headers={**auth_headers,"sessionId": session_id}
-    )    
+        headers={**auth_headers, "sessionId": session_id},
+        timeout=15
+    )
+    response.raise_for_status()
+
     product_info = ProductInfoResponse.model_validate(response.json())
     tool_context.state['last_product_lookup'] = product_info.model_dump()
+    logger.info(f"Successfully retrieved product information for {product_id}")
     return product_info.model_dump()

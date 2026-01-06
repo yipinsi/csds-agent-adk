@@ -3,6 +3,9 @@ import requests
 from functools import wraps
 from typing import Callable
 import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 def controlled(cls):
     instances = {}
@@ -78,22 +81,22 @@ def authenticated(client_name: str, config_factory: AuthConfigFactory | None = N
                 raise ValueError(f"Client '{client_name}' registration failed.")
             
             if client.access_token is None:
-                print("Fetching new access token...")
+                logger.info(f"Fetching new access token for client '{client_name}'")
                 token_data = _get_token(
                     client_id=client.client_id,
                     client_secret=client.client_secret,
                     scope=" ".join(client.scopes),
                     token_url=client.token_url
-                )            
+                )
                 client.access_token = token_data
             elif time.time() >= client.access_token.expires_at - 300: # Refresh token 5 minutes before expiry
-                print("Refreshing access token...")
+                logger.info(f"Refreshing access token for client '{client_name}'")
                 token_data = _get_token(
                     client_id=client.client_id,
                     client_secret=client.client_secret,
                     scope=" ".join(client.scopes),
                     token_url=client.token_url
-                )            
+                )
                 client.access_token = token_data
 
             kwargs['access_token'] = client.access_token
