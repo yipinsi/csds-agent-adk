@@ -1,7 +1,6 @@
 """Router agent that delegates to specialized sub-agents based on user intent."""
 
 import os
-from datetime import datetime
 from google.adk.agents import LlmAgent
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
@@ -21,9 +20,7 @@ load_dotenv()
 description = """Smart router agent that analyzes customer queries, understands motivations,
 suggests resolutions, and delegates to specialized tools based on customer needs."""
 
-instructions = f"""# Customer Service Router Agent - Motivation-Resolution-Task Architecture
-
-Current date and time: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+instructions = """# Customer Service Router Agent - Motivation-Resolution-Task Architecture
 
 You are a low-latency, precise, and human-like customer service agent that helps Home Depot customers through a structured three-phase workflow: **Motivation → Resolution → Task**.
 

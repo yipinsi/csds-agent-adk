@@ -4,6 +4,7 @@ from typing import Any
 import logging
 import re
 import uuid
+from datetime import datetime
 
 from google.adk.agents.callback_context import CallbackContext  # type: ignore
 from google.adk.tools.base_tool import BaseTool  # type: ignore
@@ -43,10 +44,9 @@ def check_if_agent_should_run(
     logger.info(f'Entering agent: {agent_name} (Invocation: {invocation_id})')
     logger.debug(f'Current state keys: {list(current_state.keys())}')
 
-    # Inject or update search instructions into system message if available
-    search_instructions = current_state.get('search_instructions')
+    # Get agent reference and store original instructions once
     agent = getattr(callback_context, 'agent', None)
-    if search_instructions and agent:
+    if agent:
         # Store original instructions once (before any injection)
         if 'original_agent_instruction' not in current_state:
             agent_instruction = getattr(agent, 'instruction', '')
@@ -56,16 +56,22 @@ def check_if_agent_should_run(
         # Get the original (clean) instructions
         original_instructions = callback_context.state['original_agent_instruction']
 
-        # Check if we need to update (new search or first injection)
-        current_search_query = current_state.get('search_query', '')
-        last_injected_query = current_state.get('last_injected_query', '')
+        # Always inject current datetime
+        current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        datetime_section = f"\n\nCurrent date and time in EST: {current_datetime}\n"
+        enhanced_instructions = original_instructions + datetime_section
 
-        if current_search_query != last_injected_query:
-            # New search results - inject/replace the guidance section
-            logger.info(f'Injecting new search results into system instructions (query: {current_search_query})')
+        # Also inject search instructions if available
+        search_instructions = current_state.get('search_instructions')
+        if search_instructions:
+            current_search_query = current_state.get('search_query', '')
+            last_injected_query = current_state.get('last_injected_query', '')
 
-            # Marker for identifying and replacing the injected section
-            search_section = f"""
+            if current_search_query != last_injected_query:
+                # New search results - inject/replace the guidance section
+                logger.info(f'Injecting new search results into system instructions (query: {current_search_query})')
+
+                search_section = f"""
 
 ## Retrieved Policy Guidance (from similar cases):
 
@@ -79,20 +85,15 @@ Use the above similar cases to guide your responses. These are real examples of 
 
 Apply the patterns and policies from these examples to help the current customer.
 """
+                enhanced_instructions += search_section
 
-            # Always start from original instructions and append search section
-            enhanced_instructions = original_instructions + search_section
+                # Track that we've injected this query
+                callback_context.state['last_injected_query'] = current_search_query
+                logger.info('System instructions updated with search results')
 
-            # Update agent instructions
-            if hasattr(agent, 'instruction'):
-                agent.instruction = enhanced_instructions
-
-            # Track that we've injected this query
-            callback_context.state['last_injected_query'] = current_search_query
-            logger.info('System instructions updated with search results')
-        else:
-            # Same search results already injected - no action needed
-            logger.debug('Search results already injected, skipping re-injection')
+        # Update agent instructions with datetime (and search if applicable)
+        if hasattr(agent, 'instruction'):
+            agent.instruction = enhanced_instructions
 
     # Always return None to allow the agent to run normally
     # (We've already modified the instructions above if needed)
