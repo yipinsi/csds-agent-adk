@@ -17,6 +17,8 @@ from resolutions_agent.tools.home import get_return_eligibility
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
+from resolutions_agent.utils.auth_manager import AuthManager
+
 load_dotenv()
 
 description = """Smart router agent that analyzes customer queries, understands motivations,
@@ -631,5 +633,6 @@ code_pipeline_agent = LlmAgent(
 
 root_agent = code_pipeline_agent
 
-
+#bootstraping init authenticartion manager
+auth_manager = AuthManager()
 
