@@ -44,7 +44,6 @@ CLIENT_ID = os.environ.get("RETURNS_CLIENT_ID")
 CLIENT_SECRET = os.environ.get("RETURNS_CLIENT_SECRET")
 TOKEN_URL = os.environ.get("RETURNS_IDENTITY_SERVICE")
 SCOPE = os.environ.get("RETURNS_SCOPE")
-RETURNS_COOKIE = os.getenv("RETURNS_COOKIE")
 
 def _get_home_client_config() -> ClientConfig:
     """Factory function to create home client configuration."""
@@ -94,13 +93,12 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
 
     response = requests.get(
         f"{BASE_URL}/aggeregate-orderdetails/{order_id}",
-        headers={**auth_headers, "Content-Type": "application/json", "Cookie": RETURNS_COOKIE},
+        headers={**auth_headers, "Content-Type": "application/json"},
         timeout=15
     )
     print(response.text)
     response.raise_for_status()
 
-    product_info = OrderData.model_validate(response.json())
-    print(response.json())
+    product_info = OrderData.model_validate(response.json())    
     logger.info(f"Successfully retrieved return eligibility for {order_id}")
     return product_info.model_dump()
