@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 VERTEX_SEARCH_LOCATION = 'global'
 
-
 def _get_vertex_search_engine_id() -> str:
     """Lazily retrieves and validates the Vertex Search Engine ID.
     

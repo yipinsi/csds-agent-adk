@@ -1,0 +1,106 @@
+from pydantic import BaseModel
+import requests
+from functools import wraps
+from typing import Callable
+import time
+import logging
+
+logger = logging.getLogger(__name__)
+
+def controlled(cls):
+    instances = {}
+    def wrapper(*args, **kwargs):
+        if cls not in instances:
+            instances[cls] = cls(*args, **kwargs)
+        return instances[cls]
+    return wrapper
+
+class TokenData(BaseModel):
+    access_token: str
+    token_type: str
+    expires_at: int
+    obtained_at: int
+
+class ClientConfig(BaseModel):
+    client_id: str | None
+    scopes: list[str] = []
+    client_secret: str | None
+    token_url: str | None
+    access_token: TokenData | None = None
+    
+def _get_token(client_id, client_secret, scope, token_url=None) -> TokenData:
+  if token_url is None:
+    raise ValueError("token_url must be provided to obtain token.")
+  resp = requests.post(
+    token_url,
+    data={
+      "grant_type": "client_credentials",
+      "client_id": client_id,
+      "client_secret": client_secret,
+      "scope": scope,
+    },
+  )
+  resp.raise_for_status()
+  grant = resp.json()
+  return TokenData(
+    access_token=grant["access_token"],
+    token_type=grant["token_type"],
+    expires_at=int(time.time() + grant["expires_in"]), 
+    obtained_at=int(time.time())
+  )
+
+@controlled
+class AuthManager:
+    def __init__(self):
+        self.clients = {}
+
+    def register_client(self, name: str, config: ClientConfig):
+        self.clients[name] = config
+
+    def get_client(self, name: str) -> ClientConfig | None:
+        return self.clients.get(name)
+    
+AuthConfigFactory = Callable[[], ClientConfig]
+
+def authenticated(client_name: str, config_factory: AuthConfigFactory | None = None):
+    manager = AuthManager()
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            client = manager.get_client(client_name)
+            if client is None:
+                if config_factory is not None:
+                    # Lazy registration using factory function
+                    config = config_factory()
+                    manager.register_client(client_name, config)
+                    client = manager.get_client(client_name)
+                else:
+                    raise ValueError(f"Client '{client_name}' not registered in AuthManager.")
+            
+            if client is None:
+                raise ValueError(f"Client '{client_name}' registration failed.")
+            
+            if client.access_token is None:
+                logger.info(f"Fetching new access token for client '{client_name}'")
+                token_data = _get_token(
+                    client_id=client.client_id,
+                    client_secret=client.client_secret,
+                    scope=" ".join(client.scopes),
+                    token_url=client.token_url
+                )
+                client.access_token = token_data
+            elif time.time() >= client.access_token.expires_at - 300: # Refresh token 5 minutes before expiry
+                logger.info(f"Refreshing access token for client '{client_name}'")
+                token_data = _get_token(
+                    client_id=client.client_id,
+                    client_secret=client.client_secret,
+                    scope=" ".join(client.scopes),
+                    token_url=client.token_url
+                )
+                client.access_token = token_data
+
+            kwargs['access_token'] = client.access_token
+            kwargs['auth_headers'] = {"Authorization": f"Bearer {client.access_token.access_token}"}
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
