@@ -630,6 +630,4 @@ code_pipeline_agent = LlmAgent(
 
 root_agent = code_pipeline_agent
 
-#bootstraping init authenticartion manager
-auth_manager = AuthManager()
 
