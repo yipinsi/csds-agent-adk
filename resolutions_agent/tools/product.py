@@ -1,7 +1,7 @@
 import os
 import logging
 import requests
-from pydantic import BaseModel, Field, ConfigDict, ValidationError
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 from google.adk.tools import ToolContext
 from ..utils import authenticated, ClientConfig, AuthManager
@@ -76,22 +76,21 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
     is typically mentioned in order details or can be extracted from customer
     queries about specific items.
 
+    IMPORTANT:
+    - DO NOT expose raw product IDs or store IDs to customers - use product/brand names
+
     Args:
         product_id (str): The unique identifier for the product (SKU/Item ID).
         zipcode (str): The customer's zipcode to check local availability and pricing.
 
     Returns:
         dict: A dictionary containing:
-            - item_id: Product identifier
+            - success: Whether the lookup succeeded
+            - product_id: Product identifier (given by customer)
             - product_name: Name of the product
-            - brand_name: Brand name
-            - product_image_url: URL to product image
-            - product_url: Link to product page
-            - price: Price information
-            - locations: List of store locations with availability
-            - assembly_required: Whether assembly is needed
-            - special_order: Whether it's a special order item
-            - And other product details
+            - brand_name: Brand name (if available)
+            - location_ids: Store IDs where product is available (don't expose to customer)
+            - message: Customer-facing formatted summary
 
     Raises:
         requests.HTTPError: If API request fails
@@ -110,15 +109,74 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
         if session:
             session_id = session.id if hasattr(session, 'id') else str(session)
 
-    response = requests.get(
-        f"{BASE_URL}/api/v1/product/{product_id}",
-        params={"zipCode": zipcode},
-        headers={**auth_headers, "sessionId": session_id},
-        timeout=15
-    )
-    response.raise_for_status()
+    try:
+        response = requests.get(
+            f"{BASE_URL}/api/v1/product/{product_id}",
+            params={"zipCode": zipcode},
+            headers={**auth_headers, "sessionId": session_id},
+            timeout=15
+        )
+        response.raise_for_status()
 
-    product_info = ProductInfoResponse.model_validate(response.json())
-    tool_context.state['last_product_lookup'] = product_info.model_dump()
-    logger.info(f"Successfully retrieved product information for {product_id}")
-    return product_info.model_dump()
+        product_info = ProductInfoResponse.model_validate(response.json())
+
+        # Store full data in state for reference
+        tool_context.state['last_product_lookup'] = product_info.model_dump()
+        logger.info(f"Successfully retrieved product information for {product_id}")
+
+        # Build formatted message
+        product_name = product_info.product_name or "Unknown Product"
+        brand = product_info.brand_name or ""
+        product_url = product_info.product_url or ""
+
+        # Build brand/name line
+        if brand:
+            message = f"{brand} {product_name}"
+        else:
+            message = f"{product_name}"
+
+        # Add location and price info
+        locations = product_info.locations or []
+        location_ids = []
+        if locations:
+            for location in locations:
+                location_id = location.location_id or "Unknown"
+                location_ids.append(location_id)
+                price = location.price or "Price unavailable"
+
+                # Add availability
+                availability_info = ""
+                if location.availability:
+                    buffered = location.availability.buffered_availability
+                    unbuffered = location.availability.unbuffered_availability
+                    if buffered:
+                        availability_info = f", {buffered} in stock"
+                    elif unbuffered:
+                        availability_info = f", {unbuffered} available"
+
+                message += f"\n  • ${price} at Store {location_id}{availability_info}"
+
+        # Add URL if available
+        if product_url:
+            message += f"\n  • View online: {product_url}"
+
+        if product_info.assembly_required:
+            message += "\n  • Assembly required"
+
+        message += "\n\nFull product details stored in memory."
+
+        return {
+            "success": True,
+            "product_id": product_id,
+            "product_name": product_name,
+            "brand_name": brand or None,
+            "location_ids": location_ids,
+            "message": message
+        }
+
+    except Exception as e:
+        logger.error(f"Error fetching product {product_id}: {e}")
+        return {
+            "success": False,
+            "message": f"Unable to retrieve product information"
+        }

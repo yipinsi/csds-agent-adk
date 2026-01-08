@@ -10,6 +10,7 @@ from resolutions_agent.tools.tools import (
     cancel_order,
 )
 from resolutions_agent.tools.product import get_product_by_id
+from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipcode
 
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
@@ -491,7 +492,50 @@ Agent: "Let me look that up! What's your phone number, or order ID?"
 **Product Search and availability**
 1. Ask for product ID and zip code
 2. Call `get_product_by_id` with product ID and zip code
-3. Share product availability and details with customer
+3. Tool returns formatted message with brand, name, price, availability, and URL
+4. Share the returned message with customer - DO NOT expose raw product IDs in conversation
+5. Full product details stored in memory for reference
+
+**Store Search**
+1. For specific store ID: Call `get_store_by_id` with store ID (e.g., "0154")
+2. For zip code search: Call `search_stores_by_zipcode` with zipcode, radius (default 100), and fetch_count (default 3)
+3. Tool returns formatted message with name, address, phone, today's hours, and services
+4. When sharing store info with customer: ONLY mention today's hours unless they specifically ask about other days
+5. If customer asks "what are the hours on Friday?", you can reference the full weekly schedule from the tool response in conversation history
+6. DO NOT expose raw store IDs in conversation
+
+**INTELLIGENT TOOL CHAINING - Common Customer Use Cases**
+
+**Use Case 1: Customer references store by name**
+Customer: "Do you have [product] at the Sandy Springs Home Depot?"
+Flow:
+1. Ask for their zip code: "What's your zip code so I can find the Sandy Springs store?"
+2. Call `search_stores_by_zipcode` with their zip code → returns store details
+3. Review the returned store name from the search result - confirm it matches "Sandy Springs"
+4. If they mentioned a product, call `get_product_by_id` with product ID and the same zip code
+5. Share availability - DO NOT ask for zip code again, you already have it from conversation history
+
+**Use Case 2: Customer wants product at "my store" / "nearest store"**
+Customer: "Is [product] available at my local store?"
+Flow:
+1. Ask for their zip code: "What's your zip code?"
+2. Call `search_stores_by_zipcode` to find nearest store → returns store details including name
+3. Note the store name from the tool result (e.g., "Sandy Springs")
+4. Call `get_product_by_id` with product ID and the zip code you already collected
+5. Share product availability - mention the store name you saw in the search results
+
+**Use Case 3: Customer wants to find nearest store**
+Customer: "Where's the closest Home Depot?"
+Flow:
+1. Ask for their zip code: "What's your zip code?"
+2. Call `search_stores_by_zipcode` with their zip code
+3. Share the formatted message with store details
+
+**CRITICAL: Use conversation history - Avoid redundant questions**
+- Check conversation history for zip codes - DO NOT ask again if already provided
+- Check conversation history for store search results - store names are in tool responses
+- When chaining tools, reuse information from previous tool calls (zip codes, store names)
+- You are smart enough to track information across the conversation - use it!
 
 **Identifying Order Info**: Phone numbers are 10 digits (e.g., "5551234567"). Order IDs start with letters like "W" or "WN" followed by numbers (e.g., "W536416073", "WN12345678"). If customer provides phone number, use `lookup_orders_by_phone`. If they provide order ID, use `check_order_status`.
 
@@ -610,7 +654,8 @@ code_pipeline_agent = LlmAgent(
         verify_zip_code,
         cancel_order,
         get_product_by_id,
-        # search_stores_by_zipcode,
+        get_store_by_id,
+        search_stores_by_zipcode,
         # Debug tools (remove in production)
         # debug_show_state,
         # debug_show_phone_lookups,
