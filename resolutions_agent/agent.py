@@ -17,8 +17,6 @@ from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipc
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
-from resolutions_agent.utils.auth_manager import AuthManager
-
 load_dotenv()
 
 description = """Smart router agent that analyzes customer queries, understands motivations,
