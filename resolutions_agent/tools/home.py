@@ -98,6 +98,21 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
     )
     response.raise_for_status()
 
-    product_info = OrderData.model_validate(response.json())    
+    product_info = OrderData.model_validate(response.json())   
+    order_info = {
+        "orderLines": [{
+            "returnEligible": line.returnEligible,
+            "returnableQty": line.returnableQty,
+            "returnQty": line.returnQty,
+            "vendorName": line.vendorName,
+            "orderedQty": line.orderedQty,
+            "supervisorOverride": line.supervisorOverride,
+            "policyWindowDays": line.policyWindowDays,
+            "derivedFulfillmentType": line.derivedFulfillmentType,
+            "manufacturerName": line.manufacturerName,
+            "description": line.description,
+            "returnWindowElapseDays": line.returnWindowElapseDays
+            } for line in product_info.orderLines]
+    } 
     logger.info(f"Successfully retrieved return eligibility for {order_id}")
-    return product_info.model_dump()
+    return order_info
