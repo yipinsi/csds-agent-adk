@@ -56,6 +56,7 @@ def _get_home_client_config() -> ClientConfig:
         token_url=TOKEN_URL
     )
 
+
 @authenticated('home_client', config_factory=_get_home_client_config)
 def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -> dict:
     """Retrieves return eligibility information for an order.
@@ -101,9 +102,10 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
     product_info = OrderData.model_validate(response.json())
     order_info = {
         "orderLines": [{
-            "isEligible": line.returnEligible and line.policyWindowDays > 0 and not line.supervisorOverride,
-            "returnableQuantity": line.returnableQty,
-            "orderedQuantity": line.orderedQty,
+            "is_eligible": line.returnEligible and line.policyWindowDays > 0 and not line.supervisorOverride,
+            "returnable_quantity": line.returnableQty,
+            "ordered_quantity": line.orderedQty,
+            "return_policy_window_days": f"{line.policyWindowDays - line.returnWindowElapseDays} days remaining",
             "product_description": f"{line.manufacturerName}, {line.description}",
             } for line in product_info.orderLines]
     } 
