@@ -71,19 +71,11 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
     Returns:
         dict: A dictionary containing:
             - orderLines: List of order line items with details:
-                - returnQty: Quantity being returned
-                - returnableQty: Quantity eligible for return
-                - vendorName: Vendor name
-                - orderedQty: Quantity originally ordered
-                - returnEligible: Whether item is eligible for return
-                - supervisorOverride: Whether supervisor override is applied
-                - policyWindowDays: Return policy window in days
-                - derivedFulfillmentType: Fulfillment type
-                - manufacturerName: Manufacturer name
-                - description: Item description
-                - returnWindowElapseDays: Days elapsed in return window
-                - refundInformation: Refund details including merchandise total
-                - carrier: Shipping carrier (optional)
+                - is_eligible: Boolean indicating if the item is eligible for return
+                - returnable_quantity: Quantity eligible for return
+                - ordered_quantity: Quantity originally ordered
+                - return_policy_window_days: Remaining days in return window (formatted as "X days remaining")
+                - product_description: Item description including manufacturer and description
 
     Raises:
         requests.HTTPError: If API request fails
