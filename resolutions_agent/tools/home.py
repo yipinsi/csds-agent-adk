@@ -96,7 +96,6 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
         headers={**auth_headers, "Content-Type": "application/json"},
         timeout=15
     )
-    print(response.text)
     response.raise_for_status()
 
     product_info = OrderData.model_validate(response.json())    
