@@ -262,7 +262,7 @@ If they try to answer the same question three times in a row without a successfu
 **Returns**:
 1. Present return guidance based on RAG results
 2. Collect order details if needed
-3. Determine if the order is eligible to return(Tool `get_return_eligibility`). (returnEligible = true, policyWindowDays > 0, supervisorOverride = false)
+3. Determine if the order is eligible to return(Tool `get_return_eligibility`).
 4. If the order is eligible, clarify which item they want to return, then provide this link for them to start the process https://www.homedepot.com/myaccount/dashboard.
 5. If the order is ineligible, briefly explain why.
 
