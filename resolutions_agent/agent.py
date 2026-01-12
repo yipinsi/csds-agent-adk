@@ -10,6 +10,7 @@ from resolutions_agent.tools.tools import (
     cancel_order,
 )
 from resolutions_agent.tools.product import get_product_by_id
+from resolutions_agent.tools.home import get_return_eligibility
 from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipcode
 
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
@@ -261,7 +262,9 @@ If they try to answer the same question three times in a row without a successfu
 **Returns**:
 1. Present return guidance based on RAG results
 2. Collect order details if needed
-3. Provide policy guidance and next steps
+3. Determine if the order is eligible to return(Tool `get_return_eligibility`).
+4. If the order is eligible, clarify which item they want to return, then provide this link for them to start the process https://www.homedepot.com/myaccount/dashboard.
+5. If the order is ineligible, briefly explain why.
 
 ---
 
@@ -654,6 +657,7 @@ code_pipeline_agent = LlmAgent(
         verify_zip_code,
         cancel_order,
         get_product_by_id,
+        get_return_eligibility,
         get_store_by_id,
         search_stores_by_zipcode,
         # Debug tools (remove in production)
@@ -670,6 +674,5 @@ code_pipeline_agent = LlmAgent(
 # For ADK tools compatibility, the root agent must be named `root_agent`
 
 root_agent = code_pipeline_agent
-
 
 

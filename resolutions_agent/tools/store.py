@@ -156,7 +156,7 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
             f"{BASE_URL}/api/v1/store/info/{store_id}",
             headers={
                 "sessionId": session_id,
-                "Authorization": AUTH_HEADER
+                "Authorization": f"Basic {AUTH_HEADER}"
             },
             timeout=15
         )
@@ -238,7 +238,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, fetch_count: int =
             },
             headers={
                 "sessionId": session_id,
-                "Authorization": AUTH_HEADER
+                "Authorization": f"Basic {AUTH_HEADER}"
             },
             timeout=15
         )

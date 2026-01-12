@@ -4,7 +4,7 @@ import requests
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 from google.adk.tools import ToolContext
-from ..utils import authenticated, ClientConfig, AuthManager
+from ..utils import authenticated, ClientConfig
 
 logger = logging.getLogger(__name__)
 
@@ -53,8 +53,6 @@ CLIENT_ID = os.environ.get("PRODUCT_CLIENT_ID")
 CLIENT_SECRET = os.environ.get("PRODUCT_CLIENT_SECRET")
 TOKEN_URL = os.environ.get("PRODUCT_TOKEN_URL")
 SCOPE = os.environ.get("PRODUCT_SCOPE")
-
-auth_manager = AuthManager()
 
 def _get_product_client_config() -> ClientConfig:
     """Factory function to create product client configuration."""
