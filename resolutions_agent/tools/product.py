@@ -272,7 +272,6 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
             - success (bool): Whether the search succeeded
             - keyword (str): The search query used
             - store_id (str): Store ID searched (don't expose to customer)
-            - product_count (int): Number of products returned (top 3)
             - total_results (int): Total matching products in catalog
             - products (list): List of formatted product dictionaries, each with:
                 - product_id (str): Internal product ID (don't expose)
@@ -371,7 +370,6 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
             "success": True,
             "keyword": product_query,
             "store_id": store_id,
-            "product_count": len(formatted_products),
             "total_results": total_products,
             "products": formatted_products,
             "message": message
