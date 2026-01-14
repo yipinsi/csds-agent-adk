@@ -9,7 +9,7 @@ from resolutions_agent.tools.tools import (
     verify_zip_code,
     cancel_order,
 )
-from resolutions_agent.tools.product import get_product_by_id
+from resolutions_agent.tools.product import get_product_by_id, search_products_by_name
 from resolutions_agent.tools.home import get_return_eligibility
 from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipcode
 
@@ -492,20 +492,38 @@ Agent: "Let me look that up! What's your phone number, or order ID?"
 
 ## Tool Flow (CRITICAL)
 
-**Product Search and availability**
-1. Ask for product ID and zip code
+**Product Search and Availability**
+
+**For general product searches** (customer says "I'm looking for X", "Do you have Y", keyword/brand queries):
+1. Ask for zip code if not already known: "What's your zip code?"
+2. Call `search_stores_by_zipcode(zipcode)` to find nearest store
+3. Extract `store_ids[0]` from result (the nearest store ID) - INTERNAL USE ONLY
+4. Call `search_products_by_name(product_query, store_id)` with their query
+5. Present results using product names and brands - NEVER expose product IDs or store IDs
+6. Tool returns formatted message with top 3 products and total results
+7. **Present concisely**: Share the top 2-3 relevant products, don't list all details unless customer asks
+8. Full product details stored in memory - go deeper only if customer requests more info
+
+**For exact internet/product numbers only**:
+1. Ask for product ID and zip code: "What's the internet number?" and "What's your zip code?"
 2. Call `get_product_by_id` with product ID and zip code
 3. Tool returns formatted message with brand, name, price, availability, and URL
-4. Share the returned message with customer - DO NOT expose raw product IDs in conversation
-5. Full product details stored in memory for reference
+4. **Share relevant details**: Product name, price, availability at nearest store - don't overwhelm with all locations
+5. Full product details stored in memory - provide additional info only if customer asks
+6. DO NOT expose raw product IDs in conversation
+
+**Tool Selection**:
+- Use `search_products_by_name` for: "hammers", "DeWalt drill", "paint", brand names, keywords, vague queries
+- Use `get_product_by_id` ONLY for: "Internet #301688589", exact SKU numbers from orders
 
 **Store Search**
 1. For specific store ID: Call `get_store_by_id` with store ID (e.g., "0154")
 2. For zip code search: Call `search_stores_by_zipcode` with zipcode, radius (default 100), and fetch_count (default 3)
 3. Tool returns formatted message with name, address, phone, today's hours, and services
-4. When sharing store info with customer: ONLY mention today's hours unless they specifically ask about other days
-5. If customer asks "what are the hours on Friday?", you can reference the full weekly schedule from the tool response in conversation history
-6. DO NOT expose raw store IDs in conversation
+4. **Share concisely**: Mention store name, address, and today's hours - don't list full weekly schedule or all services upfront
+5. If customer asks "what are the hours on Friday?" or "do you have tool rental?", reference the full details from memory
+6. Full store information stored in memory - provide additional details only when customer asks
+7. DO NOT expose raw store IDs in conversation
 
 **INTELLIGENT TOOL CHAINING - Common Customer Use Cases**
 
@@ -519,13 +537,14 @@ Flow:
 5. Share availability - DO NOT ask for zip code again, you already have it from conversation history
 
 **Use Case 2: Customer wants product at "my store" / "nearest store"**
-Customer: "Is [product] available at my local store?"
+Customer: "Do you have hammers at my store?"
 Flow:
 1. Ask for their zip code: "What's your zip code?"
-2. Call `search_stores_by_zipcode` to find nearest store → returns store details including name
+2. Call `search_stores_by_zipcode` to find nearest store → returns store details including name and store_id
 3. Note the store name from the tool result (e.g., "Sandy Springs")
-4. Call `get_product_by_id` with product ID and the zip code you already collected
+4. Call `search_products_by_name("hammer", store_id)` using the store_id from step 2
 5. Share product availability - mention the store name you saw in the search results
+6. DO NOT ask for zip code again if you already have it from conversation history
 
 **Use Case 3: Customer wants to find nearest store**
 Customer: "Where's the closest Home Depot?"
@@ -657,6 +676,7 @@ code_pipeline_agent = LlmAgent(
         verify_zip_code,
         cancel_order,
         get_product_by_id,
+        search_products_by_name,
         get_return_eligibility,
         get_store_by_id,
         search_stores_by_zipcode,
