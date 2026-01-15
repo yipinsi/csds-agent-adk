@@ -67,39 +67,72 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
 
     Args:
         order_id (str): The unique identifier for the order.
+        tool_context (ToolContext): ADK ToolContext for state management.
 
     Returns:
         dict: A dictionary containing:
-            - orderLines: List of order line items with details:
-                - is_eligible: Boolean indicating if the item is eligible for return
-                - returnable_quantity: Quantity eligible for return
-                - ordered_quantity: Quantity originally ordered
-                - return_policy_window_days: Remaining days in return window (formatted as "X days remaining")
-                - product_description: Item description including manufacturer and description
+            - success (bool): Whether the lookup succeeded
+            - orderLines (list): List of order line items with details:
+                - is_eligible (bool): If the item is eligible for return
+                - returnable_quantity (int): Quantity eligible for return
+                - ordered_quantity (int): Quantity originally ordered
+                - return_policy_window_days (str): Remaining days in return window
+                - product_description (str): Item description including manufacturer
+            - message (str): Customer-facing formatted summary
 
-    Raises:
-        requests.HTTPError: If API request fails
-        ValidationError: If response validation fails
+        On error returns:
+            - success (bool): False
+            - error (str): Error message details
+            - message (str): Customer-facing error message
     """
     logger.info(f"Fetching return eligibility for order_id: {order_id}")
     auth_headers = kwargs.get('auth_headers', {})
 
-    response = requests.get(
-        f"{BASE_URL}/aggeregate-orderdetails/{order_id}",
-        headers={**auth_headers, "Content-Type": "application/json"},
-        timeout=15
-    )
-    response.raise_for_status()
+    try:
+        response = requests.get(
+            f"{BASE_URL}/aggeregate-orderdetails/{order_id}",
+            headers={**auth_headers, "Content-Type": "application/json"},
+            timeout=15
+        )
+        response.raise_for_status()
 
-    product_info = OrderData.model_validate(response.json())
-    order_info = {
-        "orderLines": [{
+        product_info = OrderData.model_validate(response.json())
+
+        order_lines = [{
             "is_eligible": line.returnEligible and line.policyWindowDays > 0 and not line.supervisorOverride,
             "returnable_quantity": line.returnableQty,
             "ordered_quantity": line.orderedQty,
             "return_policy_window_days": f"{line.policyWindowDays - line.returnWindowElapseDays} days remaining",
             "product_description": f"{line.manufacturerName}, {line.description}",
-            } for line in product_info.orderLines]
-    } 
-    logger.info(f"Successfully retrieved return eligibility for {order_id}")
-    return order_info
+        } for line in product_info.orderLines]
+
+        # Store full data in state for reference
+        tool_context.state['last_return_eligibility'] = {"orderLines": order_lines}
+        logger.info(f"Successfully retrieved return eligibility for {order_id}")
+
+        # Build customer-facing message
+        eligible_count = sum(1 for line in order_lines if line["is_eligible"])
+        total_count = len(order_lines)
+
+        if eligible_count == 0:
+            message = f"None of the {total_count} item(s) in this order are currently eligible for return."
+        elif eligible_count == total_count:
+            message = f"All {total_count} item(s) in this order are eligible for return."
+        else:
+            message = f"{eligible_count} of {total_count} item(s) in this order are eligible for return."
+
+        message += "\n\nFull return eligibility details stored in memory."
+
+        return {
+            "success": True,
+            "orderLines": order_lines,
+            "message": message
+        }
+
+    except Exception as e:
+        logger.error(f"Error fetching return eligibility for order {order_id}: {e}")
+        return {
+            "success": False,
+            "error": str(e),
+            "message": f"Unable to retrieve return eligibility information for order {order_id}"
+        }

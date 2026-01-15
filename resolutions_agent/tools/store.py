@@ -131,27 +131,22 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
             - store_id: Store identifier (don't expose to customer)
             - store_name: Name of the store
             - message: Customer-facing formatted summary
-
-    Raises:
-        requests.HTTPError: If API request fails
-        ValidationError: If response validation fails
     """
     logger.info(f"Fetching store information for store_id: {store_id}")
 
-    if not all([BASE_URL, AUTH_HEADER]):
-        raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
-
-    # Extract session ID using defensive pattern to handle ADK API changes
-    session_id = 'default-session'
-    invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
-        tool_context, 'invocation_context', None
-    )
-    if invocation_context:
-        session = getattr(invocation_context, 'session', None)
-        if session:
-            session_id = session.id if hasattr(session, 'id') else str(session)
-
     try:
+        if not all([BASE_URL, AUTH_HEADER]):
+            raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
+
+        # Extract session ID using defensive pattern to handle ADK API changes
+        session_id = 'default-session'
+        invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
+            tool_context, 'invocation_context', None
+        )
+        if invocation_context:
+            session = getattr(invocation_context, 'session', None)
+            if session:
+                session_id = session.id if hasattr(session, 'id') else str(session)
         response = requests.get(
             f"{BASE_URL}/api/v1/store/info/{store_id}",
             headers={
@@ -208,27 +203,22 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, fetch_count: int =
             - store_ids: List of store identifiers (don't expose to customer)
             - store_names: List of store names
             - message: Customer-facing formatted summary
-
-    Raises:
-        requests.HTTPError: If API request fails
-        ValidationError: If response validation fails
     """
     logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, limit: {fetch_count}")
 
-    if not all([BASE_URL, AUTH_HEADER]):
-        raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
-
-    # Extract session ID using defensive pattern to handle ADK API changes
-    session_id = 'default-session'
-    invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
-        tool_context, 'invocation_context', None
-    )
-    if invocation_context:
-        session = getattr(invocation_context, 'session', None)
-        if session:
-            session_id = session.id if hasattr(session, 'id') else str(session)
-
     try:
+        if not all([BASE_URL, AUTH_HEADER]):
+            raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
+
+        # Extract session ID using defensive pattern to handle ADK API changes
+        session_id = 'default-session'
+        invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
+            tool_context, 'invocation_context', None
+        )
+        if invocation_context:
+            session = getattr(invocation_context, 'session', None)
+            if session:
+                session_id = session.id if hasattr(session, 'id') else str(session)
         response = requests.get(
             f"{BASE_URL}/api/v1/store/info",
             params={
