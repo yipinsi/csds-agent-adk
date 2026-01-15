@@ -67,40 +67,50 @@ def authenticated(client_name: str, config_factory: AuthConfigFactory | None = N
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
-            client = manager.get_client(client_name)
-            if client is None:
-                if config_factory is not None:
-                    # Lazy registration using factory function
-                    config = config_factory()
-                    manager.register_client(client_name, config)
-                    client = manager.get_client(client_name)
-                else:
-                    raise ValueError(f"Client '{client_name}' not registered in AuthManager.")
-            
-            if client is None:
-                raise ValueError(f"Client '{client_name}' registration failed.")
-            
-            if client.access_token is None:
-                logger.info(f"Fetching new access token for client '{client_name}'")
-                token_data = _get_token(
-                    client_id=client.client_id,
-                    client_secret=client.client_secret,
-                    scope=" ".join(client.scopes),
-                    token_url=client.token_url
-                )
-                client.access_token = token_data
-            elif time.time() >= client.access_token.expires_at - 300: # Refresh token 5 minutes before expiry
-                logger.info(f"Refreshing access token for client '{client_name}'")
-                token_data = _get_token(
-                    client_id=client.client_id,
-                    client_secret=client.client_secret,
-                    scope=" ".join(client.scopes),
-                    token_url=client.token_url
-                )
-                client.access_token = token_data
+            try:
+                client = manager.get_client(client_name)
+                if client is None:
+                    if config_factory is not None:
+                        # Lazy registration using factory function
+                        config = config_factory()
+                        manager.register_client(client_name, config)
+                        client = manager.get_client(client_name)
+                    else:
+                        raise ValueError(f"Client '{client_name}' not registered in AuthManager.")
 
-            kwargs['access_token'] = client.access_token
-            kwargs['auth_headers'] = {"Authorization": f"Bearer {client.access_token.access_token}"}
-            return func(*args, **kwargs)
+                if client is None:
+                    raise ValueError(f"Client '{client_name}' registration failed.")
+
+                if client.access_token is None:
+                    logger.info(f"Fetching new access token for client '{client_name}'")
+                    token_data = _get_token(
+                        client_id=client.client_id,
+                        client_secret=client.client_secret,
+                        scope=" ".join(client.scopes),
+                        token_url=client.token_url
+                    )
+                    client.access_token = token_data
+                elif time.time() >= client.access_token.expires_at - 300: # Refresh token 5 minutes before expiry
+                    logger.info(f"Refreshing access token for client '{client_name}'")
+                    token_data = _get_token(
+                        client_id=client.client_id,
+                        client_secret=client.client_secret,
+                        scope=" ".join(client.scopes),
+                        token_url=client.token_url
+                    )
+                    client.access_token = token_data
+
+                kwargs['access_token'] = client.access_token
+                kwargs['auth_headers'] = {"Authorization": f"Bearer {client.access_token.access_token}"}
+                return func(*args, **kwargs)
+
+            except Exception as e:
+                # Authentication or configuration error - return error dict instead of raising
+                logger.error(f"Authentication error for client '{client_name}': {e}")
+                return {
+                    "success": False,
+                    "error": f"Authentication error: {str(e)}",
+                    "message": "Unable to authenticate with the service. Please try again later."
+                }
         return wrapper
     return decorator

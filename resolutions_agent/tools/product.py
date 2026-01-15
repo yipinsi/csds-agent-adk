@@ -109,10 +109,6 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
             - brand_name: Brand name if available (customer-facing)
             - location_ids: Store IDs where product is available (don't expose)
             - message: Customer-facing formatted summary with pricing and availability
-
-    Raises:
-        requests.HTTPError: If API request fails
-        ValidationError: If response validation fails
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     auth_headers = kwargs.get('auth_headers', {})
@@ -282,10 +278,6 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
                 - rank (int): Search result ranking position
                 - score (float): Relevance score
             - message (str): Customer-facing formatted summary
-
-    Raises:
-        requests.HTTPError: If API request fails
-        ValidationError: If response validation fails
     """
     logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
     auth_headers = kwargs.get('auth_headers', {})
