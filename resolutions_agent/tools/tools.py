@@ -9,6 +9,7 @@ for stateful memory management instead of relying on LLM JSON parsing.
 import logging
 import os
 from datetime import datetime
+import re
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
@@ -128,6 +129,14 @@ def get_instructions_for_user_motivation(
 
 
 # ==== PHONE NUMBER LOOKUP TOOL ====
+def _normalize_phone(phone_input: str) -> str:
+    # Extract only digits
+    digits = re.sub(r'\D', '', phone_input)
+    
+    # Handle US country code (1)
+    if len(digits) == 11 and digits.startswith('1'):
+        digits = digits[1:]
+    return digits
 
 def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Look up recent orders associated with a phone number.
@@ -146,6 +155,8 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
     logger.info(f"Looking up orders for phone number: {phone_number}")
 
     try:
+
+        phone_number = _normalize_phone(phone_number)
         # Call API to search orders by phone
         search_results = search_orders_by_phone(phone_number, limit=4)
 
