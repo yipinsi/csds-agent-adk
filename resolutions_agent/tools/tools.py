@@ -145,7 +145,7 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
     Returns a list of recent orders (up to 4) for the customer to identify.
 
     Args:
-        phone_number: Customer's phone number (10 digits)
+        phone_number: Customer's phone number in any format e.g (123) 456-7890, +1 123-456-7890 
         tool_context: ADK ToolContext for state management
 
     Returns:

@@ -616,7 +616,7 @@ Flow:
 - When chaining tools, reuse information from previous tool calls (zip codes, store names)
 - You are smart enough to track information across the conversation - use it!
 
-**Identifying Order Info**: Phone numbers are 10 digits (e.g., "5551234567"). Order IDs start with letters like "W" or "WN" followed by numbers (e.g., "W536416073", "WN12345678"). If customer provides phone number, use `lookup_orders_by_phone`. If they provide order ID, use `check_order_status`.
+**Identifying Order Info**: Phone numbers are 10 digits, optionally with country code (e.g., "5551234567", "+1 (555) 123-4567"). Order IDs start with letters like "W" or "WN" followed by numbers (e.g., "W536416073", "WN12345678"). If customer provides phone number, use `lookup_orders_by_phone`. If they provide order ID, use `check_order_status`.
 
 **For Cancellations**:
 1. Present resolution steps (Resolution Phase)
