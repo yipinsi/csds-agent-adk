@@ -9,6 +9,7 @@ for stateful memory management instead of relying on LLM JSON parsing.
 import logging
 import os
 from datetime import datetime
+import re
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
@@ -128,6 +129,39 @@ def get_instructions_for_user_motivation(
 
 
 # ==== PHONE NUMBER LOOKUP TOOL ====
+def _normalize_phone(phone_input: str) -> str:
+    """Normalize phone number to 10-digit US format.
+    
+    Strips all non-digit characters and removes the US country code (+1 or 1)
+    if present, returning a standardized 10-digit phone number.
+    
+    Args:
+        phone_input: Phone number in any format
+        
+    Returns:
+        str: Normalized 10-digit phone number (or original digits if not 10/11 digits)
+        
+    Examples:
+        >>> _normalize_phone("(555) 123-4567")
+        "5551234567"
+        >>> _normalize_phone("555-123-4567")
+        "5551234567"
+        >>> _normalize_phone("+1 555 123 4567")
+        "5551234567"
+        >>> _normalize_phone("1-555-123-4567")
+        "5551234567"
+        >>> _normalize_phone("555.123.4567")
+        "5551234567"
+    """
+    # Extract only digits
+    digits = re.sub(r'\D', '', phone_input)
+    
+    # Handle US country code (1)
+    if len(digits) == 11 and digits.startswith('1'):
+        digits = digits[1:]
+    if len(digits) > 11:
+        raise ValueError("Phone number is invalid - too many digits.")
+    return digits
 
 def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Look up recent orders associated with a phone number.
@@ -136,7 +170,7 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
     Returns a list of recent orders (up to 4) for the customer to identify.
 
     Args:
-        phone_number: Customer's phone number (10 digits)
+        phone_number: Customer's phone number in any format e.g (123) 456-7890, +1 123-456-7890 
         tool_context: ADK ToolContext for state management
 
     Returns:
@@ -146,6 +180,8 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
     logger.info(f"Looking up orders for phone number: {phone_number}")
 
     try:
+
+        phone_number = _normalize_phone(phone_number)
         # Call API to search orders by phone
         search_results = search_orders_by_phone(phone_number, limit=4)
 
