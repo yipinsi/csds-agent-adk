@@ -130,12 +130,37 @@ def get_instructions_for_user_motivation(
 
 # ==== PHONE NUMBER LOOKUP TOOL ====
 def _normalize_phone(phone_input: str) -> str:
+    """Normalize phone number to 10-digit US format.
+    
+    Strips all non-digit characters and removes the US country code (+1 or 1)
+    if present, returning a standardized 10-digit phone number.
+    
+    Args:
+        phone_input: Phone number in any format
+        
+    Returns:
+        str: Normalized 10-digit phone number (or original digits if not 10/11 digits)
+        
+    Examples:
+        >>> _normalize_phone("(555) 123-4567")
+        "5551234567"
+        >>> _normalize_phone("555-123-4567")
+        "5551234567"
+        >>> _normalize_phone("+1 555 123 4567")
+        "5551234567"
+        >>> _normalize_phone("1-555-123-4567")
+        "5551234567"
+        >>> _normalize_phone("555.123.4567")
+        "5551234567"
+    """
     # Extract only digits
     digits = re.sub(r'\D', '', phone_input)
     
     # Handle US country code (1)
     if len(digits) == 11 and digits.startswith('1'):
         digits = digits[1:]
+    if len(digits) > 11:
+        raise ValueError("Phone number is invalid - too many digits.")
     return digits
 
 def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
