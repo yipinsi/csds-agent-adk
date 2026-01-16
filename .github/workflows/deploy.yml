@@ -1,5 +1,7 @@
 name: Deploy ADK agent engine
 
+run-name: Deploy ADK agent engine - ${{ inputs.env }}
+
 on:
   workflow_dispatch:
     inputs:

@@ -1,5 +1,7 @@
 name: Agent Adapter Deploy
 
+run-name: Agent Adapter Deploy - ${{ inputs.env }}
+
 on:
   workflow_dispatch:
     inputs:
