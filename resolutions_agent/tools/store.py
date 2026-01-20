@@ -281,7 +281,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
     area. Returns the nearest store(s) sorted by distance (closest first).
 
     IMPORTANT:
-    - Results are sorted by distance - the FIRST sutore is always the NEAREST
+    - Results are sorted by distance - the FIRST store is always the NEAREST
     - When talking to customers, focus on the NEAREST store (first in list)
     - Additional stores are included in the message for reference, make sure to at least mention them by name/location
     - DO NOT expose raw store IDs to customers - refer to stores by name and location
