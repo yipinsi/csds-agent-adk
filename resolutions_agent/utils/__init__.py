@@ -5,6 +5,8 @@ from google.protobuf.json_format import MessageToDict
 
 from .occ_api_client import get_order_by_id, apply_order_cancellation, check_cancel_eligibility, search_orders_by_phone
 
+from .auth_manager import authenticated, AuthManager, ClientConfig
+
 def read_instructions_from_file(filepath):
     """Reads the content of a file and returns it as a string."""
     with open(filepath, encoding='utf-8') as file:
