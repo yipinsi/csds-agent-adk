@@ -20,6 +20,42 @@ class Address(BaseModel):
     street: str = Field(..., description="The street address")
 
 
+class StoreHours(BaseModel):
+    """Store hours for a specific day."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    open: Optional[str] = Field(None, description="Opening time")
+    close: Optional[str] = Field(None, description="Closing time")
+
+
+class StoreSearchResult(BaseModel):
+    """Store information returned from search endpoint.
+
+    Required fields match actual API response. Optional fields from Swagger schema
+    are included for forward compatibility if API adds them later.
+    """
+    model_config = ConfigDict(populate_by_name=True)
+
+    # Required fields - actually returned by API
+    store_id: str = Field(..., alias="storeId", description="Store ID")
+    name: str = Field(..., description="Store name")
+    address: Address = Field(..., description="Store address")
+
+    # Optional fields - defined in Swagger but may not be returned
+    store_hours: Optional[dict[str, StoreHours]] = Field(None, alias="storeHours", description="Store hours by day")
+    distance: Optional[float] = Field(None, description="Distance from search location in miles")
+    pro_desk_phone: Optional[str] = Field(None, alias="proDeskPhone", description="Pro desk phone number")
+    tool_rental_phone: Optional[str] = Field(None, alias="toolRentalPhone", description="Tool rental phone number")
+    curbside_pickup_hours: Optional[dict[str, StoreHours]] = Field(None, alias="curbsidePickupHours", description="Curbside pickup hours")
+
+
+class StoreSearchResponse(BaseModel):
+    """Response wrapper for store search endpoint."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    stores: list[StoreSearchResult] = Field(..., description="List of stores matching search criteria")
+
+
 class BusinessEntityProperties(BaseModel):
     """Additional business entity properties and services."""
     model_config = ConfigDict(populate_by_name=True)
@@ -55,8 +91,45 @@ class StoreInfo(BaseModel):
 
 
 # API Configuration
-BASE_URL = os.environ.get("STORE_BASE_URL")
+STORE_BASE_URL = os.environ.get("STORE_BASE_URL")  # For get_store_by_id
+PRODUCT_BASE_URL = os.environ.get("PRODUCT_BASE_URL")  # For search_stores_by_zipcode
 AUTH_HEADER = os.environ.get("STORE_AUTH_HEADER")
+
+
+def _format_store_search_result(store: StoreSearchResult, prefix: str = "") -> str:
+    """Format store search result into a customer-friendly message.
+
+    Args:
+        store: StoreSearchResult object from search endpoint
+        prefix: Optional prefix for the message (e.g., "1. " or "Nearest store: ")
+
+    Returns:
+        Formatted string with store information
+    """
+    message = f"{prefix}{store.name}\n" if prefix else f"{store.name}\n"
+    message += f"  • Address: {store.address.street}, {store.address.city}, {store.address.state} {store.address.postal_code}"
+
+    if store.distance is not None:
+        message += f"\n  • Distance: {store.distance:.1f} miles"
+
+    if store.tool_rental_phone:
+        message += f"\n  • Tool Rental: {store.tool_rental_phone}"
+
+    if store.pro_desk_phone:
+        message += f"\n  • Pro Desk: {store.pro_desk_phone}"
+
+    # Add store hours if available
+    if store.store_hours:
+        message += f"\n  • Store Hours:"
+        day_names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        for day in day_names:
+            if day in store.store_hours:
+                hours = store.store_hours[day]
+                day_display = day.capitalize()
+                if hours.open and hours.close:
+                    message += f"\n    - {day_display}: {hours.open} - {hours.close}"
+
+    return message
 
 
 def _format_store_message(store_data: StoreInfo, prefix: str = "") -> str:
@@ -135,7 +208,7 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
     logger.info(f"Fetching store information for store_id: {store_id}")
 
     try:
-        if not all([BASE_URL, AUTH_HEADER]):
+        if not all([STORE_BASE_URL, AUTH_HEADER]):
             raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
 
         # Extract session ID using defensive pattern to handle ADK API changes
@@ -148,7 +221,7 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
             if session:
                 session_id = session.id if hasattr(session, 'id') else str(session)
         response = requests.get(
-            f"{BASE_URL}/api/v1/store/info/{store_id}",
+            f"{STORE_BASE_URL}/api/v1/store/info/{store_id}",
             headers={
                 "sessionId": session_id,
                 "Authorization": f"Basic {AUTH_HEADER}"
@@ -181,34 +254,38 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
         }
 
 
-def search_stores_by_zipcode(zipcode: str, radius: int = 100, fetch_count: int = 3, tool_context: ToolContext = None) -> dict:
+def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4, tool_context: ToolContext = None) -> dict:
     """Searches for nearby Home Depot stores based on a zip code.
 
     Use this tool when a customer asks to find stores near them, wants to know
     the closest Home Depot location, or needs to find stores within a specific
-    area. Returns the nearest store(s) based on the queried zip code.
+    area. Returns the nearest store(s) sorted by distance (closest first).
 
     IMPORTANT:
+    - Results are sorted by distance - the FIRST store is always the NEAREST
+    - When talking to customers, focus on the NEAREST store (first in list)
+    - Additional stores are included in the message for reference, make sure to at least mention them by name/location
     - DO NOT expose raw store IDs to customers - refer to stores by name and location
+    - Agent should primarily share details about the nearest store unless customer asks about others
 
     Args:
         zipcode (str): The customer's zip code to search around.
         radius (int, optional): Search radius in miles. Defaults to 100.
-        fetch_count (int, optional): Maximum number of stores to return. Defaults to 3.
+        page_size (int, optional): Maximum number of stores to return. Defaults to 4.
 
     Returns:
         dict: A dictionary containing:
             - success: Whether the search succeeded
             - store_count: Number of stores found
-            - store_ids: List of store identifiers (don't expose to customer)
-            - store_names: List of store names
-            - message: Customer-facing formatted summary
+            - store_ids: List of store identifiers (don't expose to customer) - ordered by distance
+            - store_names: List of store names - ordered by distance, FIRST is nearest
+            - message: Customer-facing formatted summary emphasizing the nearest store
     """
-    logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, limit: {fetch_count}")
+    logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, pageSize: {page_size}")
 
     try:
-        if not all([BASE_URL, AUTH_HEADER]):
-            raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
+        if not all([PRODUCT_BASE_URL, AUTH_HEADER]):
+            raise ValueError("Store API configuration missing. Required: PRODUCT_BASE_URL, STORE_AUTH_HEADER")
 
         # Extract session ID using defensive pattern to handle ADK API changes
         session_id = 'default-session'
@@ -219,12 +296,13 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, fetch_count: int =
             session = getattr(invocation_context, 'session', None)
             if session:
                 session_id = session.id if hasattr(session, 'id') else str(session)
+
         response = requests.get(
-            f"{BASE_URL}/api/v1/store/info",
+            f"{PRODUCT_BASE_URL}/api/v1/stores/search",
             params={
-                "zipCode": zipcode,
+                "zipcode": zipcode,
                 "radius": radius,
-                "fetchCount": fetch_count
+                "pageSize": page_size
             },
             headers={
                 "sessionId": session_id,
@@ -234,41 +312,43 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, fetch_count: int =
         )
         response.raise_for_status()
 
-        response_data = response.json()
-
-        # Defensive handling: API may return single object or array (schema mismatch)
-        if isinstance(response_data, dict):
-            # Single store object (current API behavior)
-            store_data = StoreInfo.model_validate(response_data)
-            stores = [store_data]
-        elif isinstance(response_data, list):
-            # Array of stores (documented schema behavior)
-            stores = [StoreInfo.model_validate(store) for store in response_data]
-        else:
-            # Unexpected format
-            raise ValueError(f"Unexpected response format: {type(response_data)}")
+        # Parse response using new models
+        search_response = StoreSearchResponse.model_validate(response.json())
+        stores = search_response.stores
 
         # Store full data in state for reference
         tool_context.state['last_store_search'] = [store.model_dump() for store in stores]
         logger.info(f"Successfully found {len(stores)} store(s) near {zipcode}")
 
         # Build formatted message - show all stores found
-        if len(stores) == 1:
-            message = _format_store_message(stores[0], prefix="Nearest store: ")
-            store_ids = [stores[0].id or stores[0].business_entity_id]
-            store_names = [stores[0].name]
-        else:
-            # Multiple stores found - list them all
-            message = f"Found {len(stores)} stores near {zipcode}:\n\n"
-            store_ids = []
-            store_names = []
-            for idx, store in enumerate(stores, 1):
-                store_message = _format_store_message(store, prefix=f"{idx}. ")
-                message += store_message
-                store_ids.append(store.id or store.business_entity_id)
-                store_names.append(store.name)
-                if idx < len(stores):
-                    message += "\n\n"
+        if len(stores) == 0:
+            return {
+                "success": False,
+                "store_count": 0,
+                "store_ids": [],
+                "store_names": [],
+                "message": f"No stores found near {zipcode}"
+            }
+
+        store_ids = []
+        store_names = []
+        store_messages = []
+
+        for idx, store in enumerate(stores, 1):
+            store_ids.append(store.store_id)
+            store_names.append(store.name)
+
+            # Emphasize the nearest store (first one)
+            if idx == 1:
+                prefix = "**NEAREST STORE:** "
+            else:
+                prefix = f"Other nearby store #{idx-1}: "
+
+            store_messages.append(_format_store_search_result(store, prefix=prefix))
+
+        # Join all store messages
+        message = "\n\n".join(store_messages)
+        message += "\n\nFull store details stored in memory."
 
         return {
             "success": True,
