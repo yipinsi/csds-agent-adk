@@ -91,7 +91,8 @@ class StoreInfo(BaseModel):
 
 
 # API Configuration
-BASE_URL = os.environ.get("STORE_BASE_URL")
+STORE_BASE_URL = os.environ.get("STORE_BASE_URL")  # For get_store_by_id
+PRODUCT_BASE_URL = os.environ.get("PRODUCT_BASE_URL")  # For search_stores_by_zipcode
 AUTH_HEADER = os.environ.get("STORE_AUTH_HEADER")
 
 
@@ -207,7 +208,7 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
     logger.info(f"Fetching store information for store_id: {store_id}")
 
     try:
-        if not all([BASE_URL, AUTH_HEADER]):
+        if not all([STORE_BASE_URL, AUTH_HEADER]):
             raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
 
         # Extract session ID using defensive pattern to handle ADK API changes
@@ -220,7 +221,7 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
             if session:
                 session_id = session.id if hasattr(session, 'id') else str(session)
         response = requests.get(
-            f"{BASE_URL}/api/v1/store/info/{store_id}",
+            f"{STORE_BASE_URL}/api/v1/store/info/{store_id}",
             headers={
                 "sessionId": session_id,
                 "Authorization": f"Basic {AUTH_HEADER}"
@@ -283,8 +284,8 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
     logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, pageSize: {page_size}")
 
     try:
-        if not all([BASE_URL, AUTH_HEADER]):
-            raise ValueError("Store API configuration missing. Required: STORE_BASE_URL, STORE_AUTH_HEADER")
+        if not all([PRODUCT_BASE_URL, AUTH_HEADER]):
+            raise ValueError("Store API configuration missing. Required: PRODUCT_BASE_URL, STORE_AUTH_HEADER")
 
         # Extract session ID using defensive pattern to handle ADK API changes
         session_id = 'default-session'
@@ -297,7 +298,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
                 session_id = session.id if hasattr(session, 'id') else str(session)
 
         response = requests.get(
-            f"{BASE_URL}/api/v1/stores/search",
+            f"{PRODUCT_BASE_URL}/api/v1/stores/search",
             params={
                 "zipcode": zipcode,
                 "radius": radius,
