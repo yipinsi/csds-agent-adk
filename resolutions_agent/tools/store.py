@@ -4,6 +4,7 @@ import requests
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 from google.adk.tools import ToolContext
+from ..utils import authenticated, ClientConfig
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,12 @@ class StoreInfo(BaseModel):
 STORE_BASE_URL = os.environ.get("STORE_BASE_URL")  # For get_store_by_id
 PRODUCT_BASE_URL = os.environ.get("PRODUCT_BASE_URL")  # For search_stores_by_zipcode
 AUTH_HEADER = os.environ.get("STORE_AUTH_HEADER")
+
+# Product client configuration for OAuth (used by search_stores_by_zipcode)
+CLIENT_ID = os.environ.get("PRODUCT_CLIENT_ID")
+CLIENT_SECRET = os.environ.get("PRODUCT_CLIENT_SECRET")
+TOKEN_URL = os.environ.get("PRODUCT_TOKEN_URL")
+SCOPE = os.environ.get("PRODUCT_SCOPE")
 
 
 def _format_store_search_result(store: StoreSearchResult, prefix: str = "") -> str:
@@ -254,7 +261,19 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
         }
 
 
-def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4, tool_context: ToolContext = None) -> dict:
+def _get_product_client_config() -> ClientConfig:
+    """Factory function to create product client configuration."""
+    if not all([CLIENT_ID, CLIENT_SECRET, TOKEN_URL, SCOPE]):
+        raise ValueError("Product API configuration missing. Required: PRODUCT_CLIENT_ID, PRODUCT_CLIENT_SECRET, PRODUCT_TOKEN_URL, PRODUCT_SCOPE")
+    return ClientConfig(
+        client_id=CLIENT_ID,
+        client_secret=CLIENT_SECRET,
+        scopes=[SCOPE],
+        token_url=TOKEN_URL
+    )
+
+@authenticated('product_client', config_factory=_get_product_client_config)
+def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4, tool_context: ToolContext = None, **kwargs) -> dict:
     """Searches for nearby Home Depot stores based on a zip code.
 
     Use this tool when a customer asks to find stores near them, wants to know
@@ -262,7 +281,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
     area. Returns the nearest store(s) sorted by distance (closest first).
 
     IMPORTANT:
-    - Results are sorted by distance - the FIRST store is always the NEAREST
+    - Results are sorted by distance - the FIRST sutore is always the NEAREST
     - When talking to customers, focus on the NEAREST store (first in list)
     - Additional stores are included in the message for reference, make sure to at least mention them by name/location
     - DO NOT expose raw store IDs to customers - refer to stores by name and location
@@ -282,11 +301,9 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
             - message: Customer-facing formatted summary emphasizing the nearest store
     """
     logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, pageSize: {page_size}")
+    auth_headers = kwargs.get('auth_headers', {})
 
     try:
-        if not all([PRODUCT_BASE_URL, AUTH_HEADER]):
-            raise ValueError("Store API configuration missing. Required: PRODUCT_BASE_URL, STORE_AUTH_HEADER")
-
         # Extract session ID using defensive pattern to handle ADK API changes
         session_id = 'default-session'
         invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
@@ -304,10 +321,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
                 "radius": radius,
                 "pageSize": page_size
             },
-            headers={
-                "sessionId": session_id,
-                "Authorization": f"Basic {AUTH_HEADER}"
-            },
+            headers={**auth_headers, "sessionId": session_id},
             timeout=15
         )
         response.raise_for_status()
