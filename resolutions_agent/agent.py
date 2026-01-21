@@ -785,9 +785,6 @@ code_pipeline_agent = LlmAgent(
         candidate_count=3,
         temperature=0.2,
         response_modalities=['text'],
-        thinking_config=ThinkingConfig(
-          include_thoughts=False
-        ),
         http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=2, initial_delay=1))
       )
 )
