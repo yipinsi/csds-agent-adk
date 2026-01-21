@@ -50,7 +50,8 @@ class AgentEngineApp(AdkApp):
         provider = TracerProvider()
         processor = export.BatchSpanProcessor(
             CloudTraceLoggingSpanExporter(
-                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT")
+                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT"),
+                debug=True,
             )
         )
         provider.add_span_processor(processor)
