@@ -2,6 +2,7 @@
 
 import os
 from google.adk.agents import LlmAgent
+from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
     lookup_orders_by_phone,
@@ -771,7 +772,13 @@ code_pipeline_agent = LlmAgent(
     ],
     before_agent_callback=_before_agent_callback,
     # after_tool_callback removed - state is now managed directly in tools
-    after_agent_callback=after_agent_guardrails
+    after_agent_callback=after_agent_guardrails,
+    generate_content_config= GenerateContentConfig(
+        max_output_tokens=1500,
+        candidate_count=3,
+        temperature=0.2,
+        http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=2, initial_delay=1))
+      )
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
