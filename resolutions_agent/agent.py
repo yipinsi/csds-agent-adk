@@ -18,6 +18,22 @@ from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipc
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
+import logging
+import sys
+
+# Configure root logging to see everything
+logging.basicConfig(
+    stream=sys.stdout,
+    level=logging.DEBUG,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+
+# Specifically target the GenAI and ADK libraries
+logging.getLogger("google.adk").setLevel(logging.DEBUG)
+logging.getLogger("google.genai").setLevel(logging.DEBUG)
+# This captures the raw HTTP traffic headers where 429 details often hide
+logging.getLogger("urllib3").setLevel(logging.DEBUG)
+
 load_dotenv()
 
 description = """Smart router agent that analyzes customer queries, understands motivations,
