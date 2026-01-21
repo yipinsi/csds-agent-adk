@@ -45,6 +45,15 @@ class AgentEngineApp(AdkApp):
         """Set up logging and tracing for the agent engine app."""
         super().set_up()
         #Telemetry
+
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
+        
+        # 2. Initialize Vertex AI with global location
+        vertexai.init(
+            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
+            location="global"
+        )
+        
         try:
             from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
             from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
