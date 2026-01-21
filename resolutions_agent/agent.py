@@ -2,7 +2,7 @@
 
 import os
 from google.adk.agents import LlmAgent
-from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions
+from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
     lookup_orders_by_phone,
@@ -777,6 +777,10 @@ code_pipeline_agent = LlmAgent(
         max_output_tokens=1500,
         candidate_count=3,
         temperature=0.2,
+        response_modalities=['text'],
+        thinking_config=ThinkingConfig(
+          include_thoughts=False
+        ),
         http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=2, initial_delay=1))
       )
 )
