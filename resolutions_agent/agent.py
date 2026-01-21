@@ -1,6 +1,7 @@
 """Router agent that delegates to specialized sub-agents based on user intent."""
 
 import os
+import logging
 from google.adk.agents import LlmAgent
 from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
@@ -17,6 +18,12 @@ from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipc
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
+
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format='%(asctime)s - %(levelname)s - %(name)s - %(message)s'
+)
 
 load_dotenv()
 
@@ -750,7 +757,7 @@ def _before_agent_callback(callback_context):
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
     name='CustomerServiceRouter',
-    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
+    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),    
     description=description,
     instruction=instructions,
     tools=[
