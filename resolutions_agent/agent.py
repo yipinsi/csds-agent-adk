@@ -791,7 +791,7 @@ code_pipeline_agent = LlmAgent(
     after_agent_callback=after_agent_guardrails,
     generate_content_config= GenerateContentConfig(
         max_output_tokens=1500,
-        candidate_count=3,
+        candidate_count=1,
         temperature=0.2,
         response_modalities=['text'],
         http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3))

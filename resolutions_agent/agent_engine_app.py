@@ -55,10 +55,20 @@ class AgentEngineApp(AdkApp):
         except (ImportError, ModuleNotFoundError) as e:
             logging.warning(f"Telemetry instrumentation skipped: {e}")     
 
+        # Set up Cloud Trace Logging Exporter
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
         self.logger = logging_client.logger(__name__)
-        provider = TracerProvider()
+
+        current_provider = trace.get_tracer_provider()
+        
+        # If it's a NoOp or we need to ensure it's our SDK provider
+        if not isinstance(current_provider, TracerProvider):
+            provider = TracerProvider()
+            trace.set_tracer_provider(provider)
+        else:
+            provider = current_provider
+
         processor = export.BatchSpanProcessor(
             CloudTraceLoggingSpanExporter(
                 project_id=os.environ.get("GOOGLE_CLOUD_PROJECT"),
@@ -66,7 +76,6 @@ class AgentEngineApp(AdkApp):
             )
         )
         provider.add_span_processor(processor)
-        trace.set_tracer_provider(provider)
 
     def register_feedback(self, feedback: dict[str, Any]) -> None:
         """Collect and log feedback."""
