@@ -228,7 +228,7 @@ def deploy_agent_engine_app(
             dataset_id="ccxchat",
             table_id="agent_events_v2", # default table name is agent_events_v2
             config=bq_config,
-            location=location
+            location="global"  # Must match GOOGLE_CLOUD_LOCATION and Agent Engine location
 )    
     agent_engine = AgentEngineApp(
         agent=root_agent,
