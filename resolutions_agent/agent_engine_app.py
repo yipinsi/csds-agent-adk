@@ -46,7 +46,12 @@ class AgentEngineApp(AdkApp):
         
         # Force global location FIRST - before any Cloud client initialization
         os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
-        
+                # Initialize Vertex AI AFTER instrumentation is set up
+        vertexai.init(
+            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
+            location="global"
+        )
+
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
@@ -83,11 +88,6 @@ class AgentEngineApp(AdkApp):
         except (ImportError, ModuleNotFoundError) as e:
             logging.warning(f"Telemetry instrumentation skipped: {e}")     
         
-        # Initialize Vertex AI AFTER instrumentation is set up
-        vertexai.init(
-            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
-            location="global"
-        )
 
     def register_feedback(self, feedback: dict[str, Any]) -> None:
         """Collect and log feedback."""
