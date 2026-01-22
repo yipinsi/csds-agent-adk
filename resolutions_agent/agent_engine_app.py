@@ -43,6 +43,10 @@ class AgentEngineApp(AdkApp):
         """Set up logging and tracing for the agent engine app."""
         super().set_up()
         #Telemetry
+        
+        # Force global location FIRST - before any Cloud client initialization
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
+        
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
@@ -78,9 +82,6 @@ class AgentEngineApp(AdkApp):
             logging.info("GenAI/VertexAI Instrumentation successful.")
         except (ImportError, ModuleNotFoundError) as e:
             logging.warning(f"Telemetry instrumentation skipped: {e}")     
-
-        #Force global location
-        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
         
         # Initialize Vertex AI AFTER instrumentation is set up
         vertexai.init(
