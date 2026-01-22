@@ -14,7 +14,7 @@ from resolutions_agent.tools.home import get_return_eligibility
 from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipcode
 
 #from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
-from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
+from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails, after_model_usage_logger
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -770,7 +770,7 @@ code_pipeline_agent = LlmAgent(
         # debug_raw_state_access,
     ],
     before_agent_callback=_before_agent_callback,
-    # after_tool_callback removed - state is now managed directly in tools
+    after_model_callback=after_model_usage_logger,
     after_agent_callback=after_agent_guardrails
 )
 
