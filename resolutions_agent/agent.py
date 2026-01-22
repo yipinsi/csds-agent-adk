@@ -2,6 +2,7 @@
 
 import os
 from google.adk.agents import LlmAgent
+from google.adk.planners import BuiltInPlanner
 from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
@@ -746,7 +747,13 @@ def _before_agent_callback(callback_context):
     # Then existing skip logic
     return check_if_agent_should_run(callback_context)
 
-
+# 1. Define the Planner with Thinking disabled
+disabled_thinking_planner = BuiltInPlanner(
+        thinking_config=ThinkingConfig(
+            include_thoughts=False,
+            thinking_budget=0,
+        )
+    )
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
    name='CustomerServiceRouter',
@@ -779,11 +786,9 @@ code_pipeline_agent = LlmAgent(
       temperature=0.2,
       response_modalities=['text'],
       http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3)),
-      thinking_config=ThinkingConfig(
-               include_thoughts=False,  # Prevents thoughts from appearing in the output stream
-               thinking_budget=0        # Disables the thinking process entirely
-      )      
-   )
+ 
+   ),
+   planner=disabled_thinking_planner
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
