@@ -219,8 +219,12 @@ def deploy_agent_engine_app(
         ),
     )
 
-    env_vars["GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY"] = "true"
-    env_vars["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "true"
+    env_vars["GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY"] = "true" #Enables the underlying OTel exporter to Cloud Trace.
+    env_vars["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "true" #Logs actual prompt/response text (for debugging).
+    env_vars["ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS"] = "true"   # Attaches content/tokens to Trace Spans (for visualizers).
+    env_vars["OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED"] = "true" #Links your custom logs to the AI traces.
+    env_vars["OTEL_INSTRUMENTATION_VERTEXAI_ENRICH_TOKENS"] = "true"
+
 
     # Common configuration for both create and update operations
     labels: dict[str, str] = {}
