@@ -198,7 +198,6 @@ def after_agent_guardrails(
             if getattr(event, 'is_final_response', False):
                 target_event = event
                 break
-            
             # Track most recent agent-authored event with text
             if hasattr(event, 'author') and getattr(event.author, 'name', None):
                 author_name = event.author.name
