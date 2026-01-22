@@ -24,8 +24,6 @@ from google.adk.artifacts import GcsArtifactService
 from google.cloud import logging as google_cloud_logging
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider, export
-from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
-from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
 from vertexai._genai.types import AgentEngine, AgentEngineConfig
 from vertexai.agent_engines.templates.adk import AdkApp
 
@@ -38,7 +36,7 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
-
+from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
@@ -211,9 +209,29 @@ def deploy_agent_engine_app(
     with open(requirements_file) as f:
         requirements = f.read().strip().split("\n")
 
+    # BQ Plugin
+    bq_logging_plugin = None
+    if project is not None:
+        bq_config = BigQueryLoggerConfig(
+            enabled=True,
+            gcs_bucket_name=staging_bucket_uri, # Enable GCS offloading for multimodal content
+            log_multi_modal_content=False,
+            max_content_length=500 * 1024, # 500 KB limit for inline text
+            batch_size=10, # Default is 1 for low latency, increase for high throughput
+            shutdown_timeout=10.0
+        )
+
+        bq_logging_plugin = BigQueryAgentAnalyticsPlugin(
+            project_id=project,
+            dataset_id="ccxchat",
+            table_id="agent_events_v2", # default table name is agent_events_v2
+            config=bq_config,
+            location=location
+)    
     agent_engine = AgentEngineApp(
         agent=root_agent,
         enable_tracing=True,
+        plugins=[bq_logging_plugin] if bq_logging_plugin else [],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
