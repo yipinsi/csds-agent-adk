@@ -172,7 +172,6 @@ def after_agent_guardrails(
         # Extract agent output from session events
         # Try private API first (_invocation_context), fallback to public API (invocation_context)
         # Using getattr() defensively to handle ADK API changes gracefully
-        
         invocation_context = getattr(callback_context, '_invocation_context', None) or getattr(
             callback_context, 'invocation_context', None
         )
@@ -199,9 +198,7 @@ def after_agent_guardrails(
             if getattr(event, 'is_final_response', False):
                 target_event = event
                 break
-            logging.info(f"Event type: {event}")
-            if hasattr(event, 'usage_metadata'):
-                logging.info(f"Event usage metadata: {event.usage_metadata}")
+            
             # Track most recent agent-authored event with text
             if hasattr(event, 'author') and getattr(event.author, 'name', None):
                 author_name = event.author.name

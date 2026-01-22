@@ -43,29 +43,7 @@ class AgentEngineApp(AdkApp):
         """Set up logging and tracing for the agent engine app."""
         super().set_up()
         #Telemetry
-
-        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
-        
-        # 2. Initialize Vertex AI with global location
-        vertexai.init(
-            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
-            location="global"
-        )
-
-        try:
-            from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
-            from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
-
-            GoogleGenAiSdkInstrumentor().instrument()
-            VertexAIInstrumentor().instrument(
-                enrich_tokens=True, 
-                set_status_on_exception=True
-            )
-            logging.info("GenAI/VertexAI Instrumentation successful.")
-        except (ImportError, ModuleNotFoundError) as e:
-            logging.warning(f"Telemetry instrumentation skipped: {e}")     
-
-        # Set up Cloud Trace Logging Exporter
+        # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
         self.logger = logging_client.logger(__name__)
@@ -86,6 +64,29 @@ class AgentEngineApp(AdkApp):
             )
         )
         provider.add_span_processor(processor)
+
+        # CRITICAL: Instrument BEFORE initializing VertexAI or GenAI SDKs
+        try:
+            from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
+            from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
+
+            GoogleGenAiSdkInstrumentor().instrument()
+            VertexAIInstrumentor().instrument(
+                enrich_tokens=True, 
+                set_status_on_exception=True
+            )
+            logging.info("GenAI/VertexAI Instrumentation successful.")
+        except (ImportError, ModuleNotFoundError) as e:
+            logging.warning(f"Telemetry instrumentation skipped: {e}")     
+
+        #Force global location
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
+        
+        # Initialize Vertex AI AFTER instrumentation is set up
+        vertexai.init(
+            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
+            location="global"
+        )
 
     def register_feedback(self, feedback: dict[str, Any]) -> None:
         """Collect and log feedback."""
