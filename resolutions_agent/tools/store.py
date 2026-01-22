@@ -267,6 +267,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
     """Find nearby stores by zipcode. Returns nearest stores sorted by distance (closest first).
 
     Focus on first result (nearest). Mention others by name/location if relevant.
+    store_id is internal use only. Never expose it to the customer.
 
     Args:
         zipcode: Customer zipcode

@@ -203,6 +203,8 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     Use for keywords, brands, general queries. Get store_id from search_stores_by_zipcode first.
     For exact internet numbers, use get_product_by_id instead.
 
+    store_id and product_id are internal use only. Never expose them to the customer.
+
     Args:
         product_query: Keyword/name/brand (e.g., "hammer", "DeWalt drill", "red paint")
         store_id: Store ID from search_stores_by_zipcode (4-digit like "0121")

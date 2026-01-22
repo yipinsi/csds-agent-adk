@@ -144,7 +144,7 @@ def _normalize_phone(phone_input: str) -> str:
 def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Find orders by customer phone number (up to 4 recent orders).
 
-    Use when customer doesn't have order ID. Accepts any format.
+    Alternative to order ID. Accepts any format.
 
     Args:
         phone_number: Customer phone in any format (e.g., "(123) 456-7890", "+1-123-456-7890")
