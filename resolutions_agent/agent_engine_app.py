@@ -53,13 +53,16 @@ class AgentEngineApp(AdkApp):
             project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
             location="global"
         )
-        
+
         try:
             from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
             from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
 
             GoogleGenAiSdkInstrumentor().instrument()
-            VertexAIInstrumentor().instrument()
+            VertexAIInstrumentor().instrument(
+                enrich_tokens=True, 
+                set_status_on_exception=True
+            )
             logging.info("GenAI/VertexAI Instrumentation successful.")
         except (ImportError, ModuleNotFoundError) as e:
             logging.warning(f"Telemetry instrumentation skipped: {e}")     
@@ -210,6 +213,7 @@ def deploy_agent_engine_app(
 
     agent_engine = AgentEngineApp(
         agent=root_agent,
+        enable_tracing=True,
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
