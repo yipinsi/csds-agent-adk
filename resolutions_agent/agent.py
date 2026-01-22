@@ -18,6 +18,8 @@ from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipc
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails
 from dotenv import load_dotenv
 
+'''
+
 import logging
 import sys
 
@@ -33,7 +35,7 @@ logging.getLogger("google.adk").setLevel(logging.DEBUG)
 logging.getLogger("google.genai").setLevel(logging.DEBUG)
 # This captures the raw HTTP traffic headers where 429 details often hide
 logging.getLogger("urllib3").setLevel(logging.DEBUG)
-
+'''
 load_dotenv()
 
 description = """Smart router agent that analyzes customer queries, understands motivations,
@@ -765,41 +767,43 @@ def _before_agent_callback(callback_context):
 
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
-    name='CustomerServiceRouter',
-    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
-    description=description,
-    instruction=instructions,
-    tools=[
-        get_instructions_for_user_motivation,
-        lookup_orders_by_phone,
-        check_order_status,
-        verify_zip_code,
-        cancel_order,
-        get_product_by_id,
-        search_products_by_name,
-        get_return_eligibility,
-        get_store_by_id,
-        search_stores_by_zipcode,
-        # Debug tools (remove in production)
-        # debug_show_state,
-        # debug_show_phone_lookups,
-        # debug_show_orders,
-        # debug_raw_state_access,
-    ],
-    before_agent_callback=_before_agent_callback,
-    # after_tool_callback removed - state is now managed directly in tools
-    after_agent_callback=after_agent_guardrails,
-    generate_content_config= GenerateContentConfig(
-        max_output_tokens=1500,
-        candidate_count=1,
-        temperature=0.2,
-        response_modalities=['text'],
-        http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3))
-      )
+   name='CustomerServiceRouter',
+   model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
+   description=description,
+   instruction=instructions,
+   tools=[
+      get_instructions_for_user_motivation,
+      lookup_orders_by_phone,
+      check_order_status,
+      verify_zip_code,
+      cancel_order,
+      get_product_by_id,
+      search_products_by_name,
+      get_return_eligibility,
+      get_store_by_id,
+      search_stores_by_zipcode,
+      # Debug tools (remove in production)
+      # debug_show_state,
+      # debug_show_phone_lookups,
+      # debug_show_orders,
+      # debug_raw_state_access,
+   ],
+   before_agent_callback=_before_agent_callback,
+   # after_tool_callback removed - state is now managed directly in tools
+   after_agent_callback=after_agent_guardrails,
+   generate_content_config= GenerateContentConfig(
+      max_output_tokens=1500,
+      candidate_count=1,
+      temperature=0.2,
+      response_modalities=['text'],
+      http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3)),
+      thinking_config=ThinkingConfig(
+               include_thoughts=False,  # Prevents thoughts from appearing in the output stream
+               thinking_budget=0        # Disables the thinking process entirely
+      )      
+   )
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
 
 root_agent = code_pipeline_agent
-
-
