@@ -211,6 +211,8 @@ def deploy_agent_engine_app(
     with open(requirements_file) as f:
         requirements = f.read().strip().split("\n")
 
+
+    '''
     # BQ Plugin
     bq_logging_plugin = None
     if project is not None:
@@ -229,11 +231,13 @@ def deploy_agent_engine_app(
             table_id="agent_events_v2", # default table name is agent_events_v2
             config=bq_config,
             location="global"  # Must match GOOGLE_CLOUD_LOCATION and Agent Engine location
-)    
+        ) 
+    '''
+
     agent_engine = AgentEngineApp(
         agent=root_agent,
         enable_tracing=True,
-        plugins=[bq_logging_plugin] if bq_logging_plugin else [],
+        #plugins=[bq_logging_plugin] if bq_logging_plugin else [],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
