@@ -240,7 +240,6 @@ code_pipeline_agent = LlmAgent(
       max_output_tokens=1000,
       candidate_count=1,
       temperature=0.2,
-      response_modalities=['text'],
       http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3)),
  
    ),
