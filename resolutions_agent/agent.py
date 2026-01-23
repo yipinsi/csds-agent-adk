@@ -237,7 +237,13 @@ code_pipeline_agent = LlmAgent(
       candidate_count=1,
       temperature=0.2,
       response_modalities=['text'],
-      http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=5, initial_delay=3)),
+      http_options=HttpOptions(
+         retry_options=HttpRetryOptions(
+            attempts=5,
+            initial_delay=3,
+            max_delay=60,
+         )
+      ),
  
    ),
    planner=disabled_thinking_planner
