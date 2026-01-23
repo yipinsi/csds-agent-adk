@@ -42,8 +42,7 @@ class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
         """Set up logging and tracing for the agent engine app."""
         super().set_up()
-        #Telemetry
-        
+        '''
         # Force global location FIRST - before any Cloud client initialization
         os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
                 # Initialize Vertex AI AFTER instrumentation is set up
@@ -51,7 +50,7 @@ class AgentEngineApp(AdkApp):
             project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
             location="global"
         )
-
+        '''
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
@@ -74,6 +73,7 @@ class AgentEngineApp(AdkApp):
         )
         provider.add_span_processor(processor)
 
+        #Telemetry Instrumentation
         # CRITICAL: Instrument BEFORE initializing VertexAI or GenAI SDKs
         try:
             from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor

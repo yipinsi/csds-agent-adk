@@ -86,7 +86,7 @@ def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -
             "returnable_quantity": line.returnableQty,
             "ordered_quantity": line.orderedQty,
             "return_policy_window_days": f"{line.policyWindowDays - line.returnWindowElapseDays} days remaining",
-            "product_description": f"{line.manufacturerName or 'Unknown'}, {line.description}",
+            "product_description": f"{line.manufacturerName or 'generic manufacturer'}, {line.description}",
         } for line in product_info.orderLines]
 
         # Store full data in state for reference
