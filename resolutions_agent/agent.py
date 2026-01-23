@@ -2,6 +2,7 @@
 
 import os
 from google.adk.agents import LlmAgent
+from google.adk.models.google_llm import Gemini
 from google.adk.planners import BuiltInPlanner
 from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
@@ -208,7 +209,10 @@ disabled_thinking_planner = BuiltInPlanner(
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
    name='CustomerServiceRouter',
-   model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
+    model=Gemini(
+        model = os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
+        use_interactions_api=True,
+   ),
    description=description,
    instruction=instructions,
    tools=[
@@ -233,7 +237,7 @@ code_pipeline_agent = LlmAgent(
    after_model_callback=after_model_usage_logger,
    after_agent_callback=after_agent_guardrails,
    generate_content_config= GenerateContentConfig(
-      max_output_tokens=1500,
+      max_output_tokens=1000,
       candidate_count=1,
       temperature=0.2,
       response_modalities=['text'],
