@@ -262,7 +262,7 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Retrieve order details and store in memory (tracking, status, zip code).
 
-    After calling, ask for zip code warmly: "Great! I found your order. For security, could you verify the zip code?"
+    After calling, ask for zip code: "Great! I found your order. For security, could you verify the zip code?"
     DO NOT share order details or action availability until AFTER zip verification.
 
     Args:
@@ -270,7 +270,7 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         tool_context: ADK ToolContext
 
     Returns:
-        Order status with tracking info. Share selectively with customer.
+        Order status with tracking. After zip verified, share: item, status, date, store name (if pickup/delivery).
     """
     logger.info(f"Checking order status for order: {order_id}")
 
@@ -651,7 +651,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         tool_context: ADK ToolContext
 
     Returns:
-        Cancellation status and refund timeline.
+        Cancellation status and refund timeline. If fails (already picked up/delivered), offer return eligibility check.
     """
     logger.info(f"Attempting to cancel order: {order_id}")
 
