@@ -79,6 +79,14 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
 
     Returns:
         Product details with pricing and availability at nearby stores.
+        
+    **FLOW**:
+    1. Customer provides exact internet number ("Internet #301688589")
+       OR you have product_id from previous search
+    2. Ask for their zipcode if not already known
+    3. Call this tool with product_id and zipcode
+    4. Present availability and pricing for stores near their zipcode
+        
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     auth_headers = kwargs.get('auth_headers', {})
@@ -227,6 +235,15 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
 
     Returns:
         Ranked search results with top products and total count.
+
+    **FLOW**:
+    1. Customer asks about product (e.g., "Do you have hammers?")
+    2. Ask for their zipcode if not already known
+    3. Call `search_stores_by_zipcode` with zipcode to find nearest store
+    4. Extract store_id from results
+    5. Call this tool with product_query and store_id
+    6. Present results using customer-friendly store, brand and product names (never mention store_id, product_id, or item_id)
+
     """
     logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
     auth_headers = kwargs.get('auth_headers', {})
