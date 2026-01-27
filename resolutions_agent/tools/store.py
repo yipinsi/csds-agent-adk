@@ -193,24 +193,14 @@ def _format_store_message(store_data: StoreInfo, prefix: str = "") -> str:
 
 
 def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
-    """Retrieves detailed information about a specific store by its store ID.
-
-    Use this tool when a customer asks about a specific store location, needs
-    store hours, contact information, or directions to a particular store. The
-    store ID is typically a 4-digit number (e.g., "0154").
-
-    IMPORTANT:
-    - DO NOT expose raw store IDs to customers - refer to stores by name and location
+    """Get store details by ID (hours, contact, address).
 
     Args:
-        store_id (str): The unique 4-digit identifier for the store.
+        store_id: 4-digit store ID (e.g., "0154")
+        tool_context: ADK ToolContext
 
     Returns:
-        dict: A dictionary containing:
-            - success: Whether the lookup succeeded
-            - store_id: Store identifier (don't expose to customer)
-            - store_name: Name of the store
-            - message: Customer-facing formatted summary
+        Store name, hours, address, phone, services.
     """
     logger.info(f"Fetching store information for store_id: {store_id}")
 
@@ -274,31 +264,19 @@ def _get_product_client_config() -> ClientConfig:
 
 @authenticated('product_client', config_factory=_get_product_client_config)
 def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4, tool_context: ToolContext = None, **kwargs) -> dict:
-    """Searches for nearby Home Depot stores based on a zip code.
+    """Find nearby stores by zipcode. Returns nearest stores sorted by distance (closest first).
 
-    Use this tool when a customer asks to find stores near them, wants to know
-    the closest Home Depot location, or needs to find stores within a specific
-    area. Returns the nearest store(s) sorted by distance (closest first).
-
-    IMPORTANT:
-    - Results are sorted by distance - the FIRST store is always the NEAREST
-    - When talking to customers, focus on the NEAREST store (first in list)
-    - Additional stores are included in the message for reference, make sure to at least mention them by name/location
-    - DO NOT expose raw store IDs to customers - refer to stores by name and location
-    - Agent should primarily share details about the nearest store unless customer asks about others
+    Focus on first result (nearest). Mention others by name/location if relevant.
+    store_id is internal use only. Never expose it to the customer.
 
     Args:
-        zipcode (str): The customer's zip code to search around.
-        radius (int, optional): Search radius in miles. Defaults to 100.
-        page_size (int, optional): Maximum number of stores to return. Defaults to 4.
+        zipcode: Customer zipcode
+        radius: Search radius in miles (default 100)
+        page_size: Max results (default 4)
+        tool_context: ADK ToolContext
 
     Returns:
-        dict: A dictionary containing:
-            - success: Whether the search succeeded
-            - store_count: Number of stores found
-            - store_ids: List of store identifiers (don't expose to customer) - ordered by distance
-            - store_names: List of store names - ordered by distance, FIRST is nearest
-            - message: Customer-facing formatted summary emphasizing the nearest store
+        Store count, names, IDs (ordered by distance - first is nearest).
     """
     logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, pageSize: {page_size}")
     auth_headers = kwargs.get('auth_headers', {})

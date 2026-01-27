@@ -59,31 +59,14 @@ def _get_home_client_config() -> ClientConfig:
 
 @authenticated('home_client', config_factory=_get_home_client_config)
 def get_return_eligibility(order_id: str, tool_context: ToolContext, **kwargs) -> dict:
-    """Retrieves return eligibility information for an order.
-
-    Use this tool when a customer asks about return eligibility for their order,
-    wants to know which items are returnable, or needs details about return windows,
-    quantities, and refund information.
+    """Check return eligibility for an order's items.
 
     Args:
-        order_id (str): The unique identifier for the order.
-        tool_context (ToolContext): ADK ToolContext for state management.
+        order_id: Order ID
+        tool_context: ADK ToolContext
 
     Returns:
-        dict: A dictionary containing:
-            - success (bool): Whether the lookup succeeded
-            - orderLines (list): List of order line items with details:
-                - is_eligible (bool): If the item is eligible for return
-                - returnable_quantity (int): Quantity eligible for return
-                - ordered_quantity (int): Quantity originally ordered
-                - return_policy_window_days (str): Remaining days in return window
-                - product_description (str): Item description including manufacturer
-            - message (str): Customer-facing formatted summary
-
-        On error returns:
-            - success (bool): False
-            - error (str): Error message details
-            - message (str): Customer-facing error message
+        Eligibility status, returnable quantity, return window for each item.
     """
     logger.info(f"Fetching return eligibility for order_id: {order_id}")
     auth_headers = kwargs.get('auth_headers', {})
