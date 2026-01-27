@@ -62,6 +62,30 @@ class CloudTraceLoggingSpanExporter(CloudTraceSpanExporter):
         )
         self.bucket = self.storage_client.bucket(self.bucket_name)
 
+    def _serialize_attributes(self, attributes: dict) -> dict:
+        """
+        Convert dict/complex values to JSON strings for OpenTelemetry compatibility.
+        
+        OpenTelemetry span attributes only accept primitive types (bool, str, bytes, int, float)
+        or sequences of those types. This method serializes complex objects like dicts and lists
+        to JSON strings to avoid type validation errors.
+
+        :param attributes: The attributes dictionary to serialize
+        :return: The serialized attributes dictionary
+        """
+        serialized = {}
+        for key, value in attributes.items():
+            if isinstance(value, (dict, list)):
+                # Convert complex types to JSON strings
+                serialized[key] = json.dumps(value)
+            elif isinstance(value, (str, int, float, bool)) or value is None:
+                # Keep primitive types as-is
+                serialized[key] = value
+            else:
+                # Convert any other type to string
+                serialized[key] = str(value)
+        return serialized
+
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         """
         Export the spans to Google Cloud Logging and Cloud Trace.
@@ -77,6 +101,10 @@ class CloudTraceLoggingSpanExporter(CloudTraceSpanExporter):
 
             span_dict["trace"] = f"projects/{self.project_id}/traces/{trace_id}"
             span_dict["span_id"] = span_id
+
+            # Serialize complex attribute values to avoid OpenTelemetry type errors
+            if "attributes" in span_dict:
+                span_dict["attributes"] = self._serialize_attributes(span_dict["attributes"])
 
             span_dict = self._process_large_attributes(
                 span_dict=span_dict, span_id=span_id

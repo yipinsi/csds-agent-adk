@@ -2,6 +2,8 @@
 
 import os
 from google.adk.agents import LlmAgent
+from google.adk.planners import BuiltInPlanner
+from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
     lookup_orders_by_phone,
@@ -225,38 +227,57 @@ def _before_agent_callback(callback_context):
     # Then existing skip logic
     return check_if_agent_should_run(callback_context)
 
-
+# 1. Define the Planner with Thinking disabled
+disabled_thinking_planner = BuiltInPlanner(
+        thinking_config=ThinkingConfig(
+            include_thoughts=False,
+            thinking_budget=0,
+        )
+    )
 # Create a unified router agent that combines both capabilities
 code_pipeline_agent = LlmAgent(
-    name='CustomerServiceRouter',
-    model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
-    description=description,
-    instruction=instructions,
-    tools=[
-        get_instructions_for_user_motivation,
-        lookup_orders_by_phone,
-        check_order_status,
-        verify_zip_code,
-        cancel_order,
-        get_product_by_id,
-        search_products_by_name,
-        get_return_eligibility,
-        get_store_by_id,
-        search_stores_by_zipcode,
-        # Debug tools (remove in production)
-        # debug_show_state,
-        # debug_show_phone_lookups,
-        # debug_show_orders,
-        # debug_raw_state_access,
-    ],
-    before_agent_callback=_before_agent_callback,
-    after_model_callback=after_model_usage_logger,
-    after_agent_callback=after_agent_guardrails
+   name='CustomerServiceRouter',
+   model=os.environ.get('GOOGLE_CLOUD_LLM_NAME', 'gemini-2.5-flash'),
+   description=description,
+   instruction=instructions,
+   tools=[
+      get_instructions_for_user_motivation,
+      lookup_orders_by_phone,
+      check_order_status,
+      verify_zip_code,
+      cancel_order,
+      get_product_by_id,
+      search_products_by_name,
+      get_return_eligibility,
+      get_store_by_id,
+      search_stores_by_zipcode,
+      # Debug tools (remove in production)
+      # debug_show_state,
+      # debug_show_phone_lookups,
+      # debug_show_orders,
+      # debug_raw_state_access,
+   ],
+   before_agent_callback=_before_agent_callback,
+   # after_tool_callback removed - state is now managed directly in tools
+   after_model_callback=after_model_usage_logger,
+   after_agent_callback=after_agent_guardrails,
+   generate_content_config= GenerateContentConfig(
+      max_output_tokens=1000,
+      candidate_count=1,
+      temperature=0.2,
+      response_modalities=['text'],
+      http_options=HttpOptions(
+         retry_options=HttpRetryOptions(
+            attempts=5,
+            initial_delay=3,
+            max_delay=60,
+         )
+      ),
+ 
+   ),
+   planner=disabled_thinking_planner
 )
 
 # For ADK tools compatibility, the root agent must be named `root_agent`
 
 root_agent = code_pipeline_agent
-
-
-
