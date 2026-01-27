@@ -90,14 +90,6 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     auth_headers = kwargs.get('auth_headers', {})
-
-    **FLOW**:
-    1. Customer provides exact internet number ("Internet #301688589")
-       OR you have product_id from previous search
-    2. Ask for their zipcode if not already known
-    3. Call this tool with product_id and zipcode
-    4. Present availability and pricing for stores near their zipcode
-    
     # Extract session ID using defensive pattern to handle ADK API changes
     session_id = 'default-session'
     invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
