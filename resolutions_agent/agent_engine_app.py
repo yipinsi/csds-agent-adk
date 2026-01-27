@@ -36,7 +36,7 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
-from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
+#from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
