@@ -651,7 +651,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         tool_context: ADK ToolContext
 
     Returns:
-        Cancellation status and refund timeline. If fails (already picked up/delivered), offer return eligibility check.
+        Cancellation status If fails (already picked up/delivered), offer return eligibility check.
     """
     logger.info(f"Attempting to cancel order: {order_id}")
 
