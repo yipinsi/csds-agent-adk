@@ -160,6 +160,25 @@ def before_agent_guardrails(
     return None
 
 
+def after_model_usage_logger(
+    callback_context: CallbackContext,
+    llm_response,
+) -> None:
+    """Log usage metadata immediately after model response."""
+    if hasattr(llm_response, 'usage_metadata') and llm_response.usage_metadata:
+        usage = llm_response.usage_metadata
+        prompt_tokens = getattr(usage, 'prompt_token_count', 0)
+        candidates_tokens = getattr(usage, 'candidates_token_count', 0)
+        total_tokens = getattr(usage, 'total_token_count', 0)
+
+        logger.info(
+            f"Model Response Usage | Prompt: {prompt_tokens}, "
+            f"Candidates: {candidates_tokens}, Total: {total_tokens}"
+        )
+    else:
+        logger.warning(f"No usage_metadata in model response. Response type: {type(llm_response)}")
+
+
 def after_agent_guardrails(
     callback_context: CallbackContext,
 ) -> types.Content | None:
@@ -198,7 +217,6 @@ def after_agent_guardrails(
             if getattr(event, 'is_final_response', False):
                 target_event = event
                 break
-
             # Track most recent agent-authored event with text
             if hasattr(event, 'author') and getattr(event.author, 'name', None):
                 author_name = event.author.name

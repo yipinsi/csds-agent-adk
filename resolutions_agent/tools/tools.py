@@ -53,41 +53,19 @@ def _get_vertex_search_engine_id() -> str:
 def get_instructions_for_user_motivation(
     intent: str, customer_motivation: str, tool_context: ToolContext
 ) -> str:
-    """Retrieves customer service resolution guidance using Vertex AI Search.
+    """Retrieves resolution guidance from historical customer service cases.
 
-    IMPORTANT: This retrieves historical resolution patterns and expert guidance that
-    may include capabilities beyond our current scope (exchanges, partial credits, etc.).
-    Use the guidance creatively - apply the customer service approach and resolution
-    patterns while staying within our actual capabilities (order status, cancellations,
-    order lookup). Don't ignore guidance that's partially out of scope; find ways to
-    help customers using what we CAN do.
-
-    Searches a schema-controlled data store containing enriched customer service
-    transcripts with expert analysis, policy guidance, and resolution details.
-
-    Each search result contains 8 fields (ALL retrievable):
-    - user_request: Customer's original question/situation
-    - expert_primary_intent: Expert's understanding of customer intent
-    - summary: Overview of the interaction
-    - policy_applied: Which policy was used
-    - policy_category: Category of policy
-    - policy_details: Detailed policy guidance (RETRIEVABLE ONLY)
-    - action_taken: Actions performed to resolve (RETRIEVABLE ONLY)
-    - expert_reasoning: Expert's analysis (RETRIEVABLE ONLY)
-
-    The formatted search results are stored in state and injected into system
-    instructions to guide the agent throughout the conversation.
+    Use in Resolution Phase to find similar cases with policies and recommended actions.
+    Results may include actions beyond current capabilities - apply the guidance
+    creatively within what we CAN do.
 
     Args:
-        intent (str): A high level generic title for the user's intent.
-        customer_motivation (str): A brief description of the user's motivation
-            for contacting The Home Depot.
-        tool_context (ToolContext): ADK ToolContext for state management
+        intent: Category like "Order Cancellation", "Product Issue", "Return Request"
+        customer_motivation: Brief description (e.g., "Customer wants to cancel order")
 
     Returns:
-        str: Enriched guidance with similar cases showing customer scenarios,
-        policies applied, actions taken, and expert reasoning.
-        Returns error message if no matches found.
+        Similar cases with policies, actions taken, and expert reasoning.
+        Error message if retrieval fails.
     """
     logger.info('Retrieving instructions using Vertex AI Search (schema-controlled data store)')
 
@@ -164,17 +142,16 @@ def _normalize_phone(phone_input: str) -> str:
     return digits
 
 def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Look up recent orders associated with a phone number.
+    """Find orders by customer phone number (up to 4 recent orders).
 
-    This tool helps find orders when the customer doesn't have their order ID.
-    Returns a list of recent orders (up to 4) for the customer to identify.
+    Alternative to order ID. Accepts any format.
 
     Args:
-        phone_number: Customer's phone number in any format e.g (123) 456-7890, +1 123-456-7890 
-        tool_context: ADK ToolContext for state management
+        phone_number: Customer phone in any format (e.g., "(123) 456-7890", "+1-123-456-7890")
+        tool_context: ADK ToolContext
 
     Returns:
-        Dict containing list of orders with basic details (order_id, date, items)
+        List of orders with order_id, date, items for customer to identify.
     """
     logger.info(f'TOOL USED: lookup_orders_by_phone for {phone_number}')
     logger.info(f"Looking up orders for phone number: {phone_number}")
@@ -283,38 +260,17 @@ def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict
 # ==== ORDER STATUS TOOL ====
 
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Check order status and store full details in memory for later use.
+    """Retrieve order details and store in memory (tracking, status, zip code).
 
-    This tool retrieves comprehensive order information including tracking details,
-    delivery estimates, item statuses, and zip code. All data is stored in memory.
-
-    IMPORTANT ZIP CODE FLOW:
-    After calling this tool, acknowledge you found the order and explain WHY you need
-    zip code verification. Be warm and conversational:
-
-    Good: "Great! I found your order for [item]. To make sure I'm speaking with the
-    right person, could you verify the zip code on that order?"
-
-    Bad: "What's the zip code?" (too robotic, doesn't explain why)
-
-    CRITICAL: DO NOT reveal any of the following UNTIL AFTER zip code verification:
-    - Whether the order CAN be cancelled
-    - Whether the order CANNOT be cancelled
-    - Detailed order status or delivery information
-    - Any information that suggests what actions are available
-
-    Then call verify_zip_code with their response before sharing details or taking action.
-
-    IMPORTANT FOR RESPONSES: The message contains detailed tracking info for reference.
-    Share with customers selectively - only provide what's relevant to their question.
-    Don't overwhelm them with all tracking or order details unless they specifically ask.
+    After calling, ask for zip code: "Great! I found your order. For security, could you verify the zip code?"
+    DO NOT share order details or action availability until AFTER zip verification.
 
     Args:
-        order_id: The order ID to check
-        tool_context: ADK ToolContext for state management
+        order_id: Order ID to check
+        tool_context: ADK ToolContext
 
     Returns:
-        Compact order status summary for LLM with instruction to be selective
+        Order status with tracking. After zip verified, share: item, status, date, store name (if pickup/delivery).
     """
     logger.info(f"Checking order status for order: {order_id}")
 
@@ -604,21 +560,17 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
 # ==== ZIP CODE VERIFICATION TOOL ====
 
 def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Verify customer's zip code against stored order information.
+    """Verify customer identity via zip code after check_order_status.
 
-    Use this after check_order_status to verify customer identity. After acknowledging
-    you found their order, explain you need to verify their zip code to confirm identity,
-    then call this tool with their response.
-
-    Once verified successfully, the order is marked and you don't need to ask again.
+    Once verified, this specific order is marked, don't ask again.
 
     Args:
-        order_id: The order ID to verify against
-        zip_code: The zip code provided by the customer
-        tool_context: ADK ToolContext for state management
+        order_id: Order ID to verify
+        zip_code: Zip code provided by customer
+        tool_context: ADK ToolContext
 
     Returns:
-        Dict with verification status and messaging
+        Verification status.
     """
     logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
 
@@ -691,18 +643,15 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 # ==== ORDER CANCELLATION TOOL ====
 
 def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Cancel an order. Requires check_order_status called first.
-
-    IMPORTANT: Ask the customer for their zip code before calling this tool.
-    The zip code is validated against the order's stored zip for verification.
+    """Cancel an order after check_order_status and zip verification.
 
     Args:
-        order_id: The order ID to cancel
-        zip_code: Customer's zip code for verification
-        tool_context: ADK ToolContext for state management
+        order_id: Order ID to cancel
+        zip_code: Customer zip for verification
+        tool_context: ADK ToolContext
 
     Returns:
-        Cancellation status and refund information
+        Cancellation status If fails (already picked up/delivered), offer return eligibility check.
     """
     logger.info(f"Attempting to cancel order: {order_id}")
 
@@ -806,31 +755,18 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
 def verify_return_eligibility(
     order_id: str, zip_code: str, reason: str = "Customer Choice Buyer Remorse", tool_context: ToolContext = None
 ) -> Dict[str, Any]:
-    """Verify return eligibility using Returns API (returns-adk approach).
+    """Verify return eligibility via Returns API. Requires check_order_status first.
 
-    Uses stored aggregate order data and calls return-resolution-verify-auth API
-    to determine eligibility. The API makes the final determination - we don't
-    pre-check boolean flags. Requires check_order_status called first.
-
-    IMPORTANT: You must ask the customer for their zip code to confirm and verify the return.
-    This serves as both identity verification and return confirmation.
-
-    This tool:
-    1. Validates that order status was checked first (aggregate data in memory)
-    2. Validates zip code against stored order
-    3. Retrieves stored aggregate order data (no duplicate API call)
-    4. Calls return-resolution-verify-auth API to verify eligibility
-    5. Stores resolution response in memory for create_return tool
-    6. Returns eligibility status, return methods, and resolution details
+    Validates zip, calls Returns API to check eligibility, stores resolution for create_return.
 
     Args:
-        order_id: The order ID to verify for return
-        zip_code: Customer's zip code for verification (acts as confirmation)
-        reason: Reason for the return (e.g., "damaged", "Customer Choice Buyer Remorse")
-        tool_context: ADK ToolContext for state management
+        order_id: Order ID to verify
+        zip_code: Customer zip for verification
+        reason: Return reason (e.g., "damaged", "Customer Choice Buyer Remorse")
+        tool_context: ADK ToolContext
 
     Returns:
-        Return eligibility and resolution information
+        Eligibility status, return methods, resolution details.
     """
     logger.info(f'TOOL USED: verify_return_eligibility for order {order_id}, reason: {reason}')
 

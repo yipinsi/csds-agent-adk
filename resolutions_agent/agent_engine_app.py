@@ -36,25 +36,58 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
-
+#from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
         """Set up logging and tracing for the agent engine app."""
-        import logging
-
         super().set_up()
+        '''
+        # Force global location FIRST - before any Cloud client initialization
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
+                # Initialize Vertex AI AFTER instrumentation is set up
+        vertexai.init(
+            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
+            location="global"
+        )
+        '''
+        # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
         self.logger = logging_client.logger(__name__)
-        provider = TracerProvider()
+
+        current_provider = trace.get_tracer_provider()
+        
+        # If it's a NoOp or we need to ensure it's our SDK provider
+        if not isinstance(current_provider, TracerProvider):
+            provider = TracerProvider()
+            trace.set_tracer_provider(provider)
+        else:
+            provider = current_provider
+
         processor = export.BatchSpanProcessor(
             CloudTraceLoggingSpanExporter(
-                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT")
+                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT"),
+                debug=True,
             )
         )
         provider.add_span_processor(processor)
-        trace.set_tracer_provider(provider)
+
+        #Telemetry Instrumentation
+        # CRITICAL: Instrument BEFORE initializing VertexAI or GenAI SDKs
+        try:
+            from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
+            from opentelemetry.instrumentation.vertexai import VertexAIInstrumentor
+
+            GoogleGenAiSdkInstrumentor().instrument()
+            VertexAIInstrumentor().instrument(
+                enrich_tokens=True, 
+                set_status_on_exception=True
+            )
+            logging.info("GenAI/VertexAI Instrumentation successful.")
+        except (ImportError, ModuleNotFoundError) as e:
+            logging.warning(f"Telemetry instrumentation skipped: {e}")     
+        
 
     def register_feedback(self, feedback: dict[str, Any]) -> None:
         """Collect and log feedback."""
@@ -178,15 +211,44 @@ def deploy_agent_engine_app(
     with open(requirements_file) as f:
         requirements = f.read().strip().split("\n")
 
+
+    '''
+    # BQ Plugin
+    bq_logging_plugin = None
+    if project is not None:
+        bq_config = BigQueryLoggerConfig(
+            enabled=True,
+            gcs_bucket_name=staging_bucket_uri, # Enable GCS offloading for multimodal content
+            log_multi_modal_content=False,
+            max_content_length=500 * 1024, # 500 KB limit for inline text
+            batch_size=10, # Default is 1 for low latency, increase for high throughput
+            shutdown_timeout=10.0
+        )
+
+        bq_logging_plugin = BigQueryAgentAnalyticsPlugin(
+            project_id=project,
+            dataset_id="ccxchat",
+            table_id="agent_events_v2", # default table name is agent_events_v2
+            config=bq_config,
+            location="global"  # Must match GOOGLE_CLOUD_LOCATION and Agent Engine location
+        ) 
+    '''
+
     agent_engine = AgentEngineApp(
         agent=root_agent,
+        enable_tracing=True,
+        #plugins=[bq_logging_plugin] if bq_logging_plugin else [],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
     )
 
-    env_vars["GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY"] = "true"
-    env_vars["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "false"
+    env_vars["GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY"] = "true" #Enables the underlying OTel exporter to Cloud Trace.
+    env_vars["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "true" #Logs actual prompt/response text (for debugging).
+    env_vars["ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS"] = "true"   # Attaches content/tokens to Trace Spans (for visualizers).
+    env_vars["OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED"] = "true" #Links your custom logs to the AI traces.
+    env_vars["OTEL_INSTRUMENTATION_VERTEXAI_ENRICH_TOKENS"] = "true"
+
 
     # Common configuration for both create and update operations
     labels: dict[str, str] = {}

@@ -67,52 +67,29 @@ def _get_product_client_config() -> ClientConfig:
 
 @authenticated('product_client', config_factory=_get_product_client_config)
 def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
-    """Retrieves detailed product information by exact product ID/internet number.
+    """Get product details by exact internet number/SKU and zipcode for nearby store availability.
 
-    **SPECIFIC USE ONLY** - Use this tool ONLY when:
-    - Customer provides an exact internet number/SKU (e.g., "Internet #301688589")
-    - Customer references a specific product ID from their order
-    - You have an exact product identifier from a previous search result
+    Use ONLY when customer provides exact ID (e.g., "Internet #301688589") or you have ID from previous search.
+    For general searches/keywords, use search_products_by_name instead.
 
-    **DO NOT use this tool for**:
-    - General product searches → use `search_products_by_name` instead
-    - Keyword searches → use `search_products_by_name` instead
-    - "I'm looking for X" queries → use `search_products_by_name` instead
+    Args:
+        product_id: Exact product ID/SKU (e.g., "301688589")
+        zipcode: Customer zipcode for local availability
+        tool_context: ADK ToolContext
 
-    This tool provides detailed information about ONE specific product when you
-    have its exact identifier. For browsing/searching, use search_products_by_name.
-
-    **CUSTOMER INTERACTION FLOW**:
+    Returns:
+        Product details with pricing and availability at nearby stores.
+        
+    **FLOW**:
     1. Customer provides exact internet number ("Internet #301688589")
        OR you have product_id from previous search
     2. Ask for their zipcode if not already known
     3. Call this tool with product_id and zipcode
     4. Present availability and pricing for stores near their zipcode
-
-    IMPORTANT:
-    - Requires exact product ID - won't work with product names or keywords
-    - DO NOT expose raw product IDs or store IDs to customers
-    - Use product/brand names when communicating with customers
-
-    Args:
-        product_id (str): The exact product identifier (SKU/Internet Number).
-            Example: "301688589"
-        zipcode (str): Customer's zipcode to check local availability and pricing.
-            Example: "30339"
-        tool_context (ToolContext): ADK ToolContext for state management.
-
-    Returns:
-        dict: A dictionary containing:
-            - success: Whether the lookup succeeded
-            - product_id: Product identifier (don't expose to customer)
-            - product_name: Name of the product (customer-facing)
-            - brand_name: Brand name if available (customer-facing)
-            - location_ids: Store IDs where product is available (don't expose)
-            - message: Customer-facing formatted summary with pricing and availability
+        
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     auth_headers = kwargs.get('auth_headers', {})
-
     # Extract session ID using defensive pattern to handle ADK API changes
     session_id = 'default-session'
     invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
@@ -228,56 +205,37 @@ class ProductSearchResponse(BaseModel):
 
 @authenticated('product_client', config_factory=_get_product_client_config)
 def search_products_by_name(product_query: str, store_id: str, tool_context: ToolContext, **kwargs) -> dict:
-    """Search for products by name, keyword, or brand at a specific store.
+    """Search products by keyword/name/brand at a store. Primary search tool.
 
-    **PRIMARY PRODUCT SEARCH TOOL** - Use this as your default product search for:
-    - Vague customer queries ("I need a hammer", "looking for paint")
-    - Keyword searches ("drill", "lumber", "outdoor furniture")
-    - Brand searches ("DeWalt tools", "Milwaukee products")
-    - General product exploration
+    Use for keywords, brands, general queries. Get store_id from search_stores_by_zipcode first.
+    For exact internet numbers, use get_product_by_id instead.
 
-    This is a one-size-fits-all search that handles fuzzy matching and returns
-    ranked results by relevance. Works for almost any customer product query.
+    store_id and product_id are internal use only. Never expose them to the customer.
 
-    **DO NOT use this tool if**:
-    - Customer has an exact internet/SKU number → use `get_product_by_id` instead
-
-    **CUSTOMER INTERACTION FLOW**:
+    **FLOW**:
     1. Customer asks about product (e.g., "Do you have hammers?")
     2. Ask for their zipcode if not already known
     3. Call `search_stores_by_zipcode` with zipcode to find nearest store
-    4. Extract store_id from results (internal use only - don't expose to customer)
+    4. Extract store_id from results
     5. Call this tool with product_query and store_id
-    6. Present results using customer-friendly names (never mention store IDs)
-
-    IMPORTANT:
-    - Customers don't know store IDs - always get it from zipcode first
-    - DO NOT expose raw product IDs or store IDs to customers
-    - Use product names and brand names when talking to customers
-    - If customer asks about specific store, use that store's ID
+    6. Present results using customer-friendly store and product names (never mention store_id)
 
     Args:
-        product_query (str): Product name, keyword, or brand to search for.
-            Examples: "hammer", "DeWalt drill", "red paint", "Milwaukee"
-        store_id (str): Home Depot store ID (obtained from search_stores_by_zipcode).
-            Format: 4-digit string like "0121". Customer won't provide this directly.
-        tool_context (ToolContext): ADK ToolContext for state management.
+        product_query: Keyword/name/brand (e.g., "hammer", "DeWalt drill", "red paint")
+        store_id: Store ID from search_stores_by_zipcode (4-digit like "0121")
+        tool_context: ADK ToolContext
 
     Returns:
-        dict: A dictionary containing:
-            - success (bool): Whether the search succeeded
-            - keyword (str): The search query used
-            - store_id (str): Store ID searched (don't expose to customer)
-            - total_results (int): Total matching products in catalog
-            - products (list): List of formatted product dictionaries, each with:
-                - product_id (str): Internal product ID (don't expose)
-                - item_id (str): Internal item ID (don't expose)
-                - brand (str): Brand name (customer-facing)
-                - name (str): Product name (customer-facing)
-                - model_number (str): Model number if available
-                - rank (int): Search result ranking position
-                - score (float): Relevance score
-            - message (str): Customer-facing formatted summary
+        Ranked search results with top products and total count.
+
+    **FLOW**:
+    1. Customer asks about product (e.g., "Do you have hammers?")
+    2. Ask for their zipcode if not already known
+    3. Call `search_stores_by_zipcode` with zipcode to find nearest store
+    4. Extract store_id from results
+    5. Call this tool with product_query and store_id
+    6. Present results using customer-friendly store, brand and product names (never mention store_id, product_id, or item_id)
+
     """
     logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
     auth_headers = kwargs.get('auth_headers', {})
