@@ -259,7 +259,7 @@ def deploy_agent_engine_app(
         agent=root_agent,
         enable_tracing=True,
         context_cache_config=ContextCacheConfig(
-            min_tokens=5000,
+            min_tokens=4000,
             ttl_seconds=10800,
             cache_intervals=100,
         ),
