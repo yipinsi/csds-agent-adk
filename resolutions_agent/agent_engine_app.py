@@ -15,15 +15,13 @@
 # mypy: disable-error-code="attr-defined,arg-type"
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
 import click
 import google.auth
 import vertexai
-from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.context_cache_config import ContextCacheConfig
 from google.adk.artifacts import GcsArtifactService
-from google.adk.models.llm_response import LlmResponse
 from google.cloud import logging as google_cloud_logging
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider, export
@@ -39,6 +37,7 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
+from resolutions_agent.utils.cache_logging_plugin import CacheLoggingPlugin
 #from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
@@ -96,24 +95,6 @@ class AgentEngineApp(AdkApp):
         """Collect and log feedback."""
         feedback_obj = Feedback.model_validate(feedback)
         self.logger.log_struct(feedback_obj.model_dump(), severity="INFO")
-
-    async def after_model_callback(
-        self, *, callback_context: CallbackContext, llm_response: LlmResponse
-    ) -> Optional[LlmResponse]:
-        """Log cache hit info."""
-        if llm_response.usage_metadata:
-            cached = llm_response.usage_metadata.cached_content_token_count or 0
-            prompt = llm_response.usage_metadata.prompt_token_count or 0
-            if cached > 0:
-                hit_pct = (cached / prompt) * 100 if prompt > 0 else 0
-                self.logger.log_struct({
-                    "message": "CACHE HIT",
-                    "cached_tokens": cached,
-                    "prompt_tokens": prompt,
-                    "cache_hit_percentage": round(hit_pct, 1),
-                    "session_id": callback_context.session.id
-                }, severity="INFO")
-        return None
 
     def register_operations(self) -> dict[str, list[str]]:
         """Registers the operations of the Agent.
@@ -255,6 +236,11 @@ def deploy_agent_engine_app(
         ) 
     '''
 
+    # Setup Cloud Logging for cache hit logging
+    logging_client = google_cloud_logging.Client()
+    cloud_logger = logging_client.logger(__name__)
+    cache_logging_plugin = CacheLoggingPlugin(cloud_logger)
+
     agent_engine = AgentEngineApp(
         agent=root_agent,
         enable_tracing=True,
@@ -263,7 +249,7 @@ def deploy_agent_engine_app(
             ttl_seconds=10800,
             cache_intervals=100,
         ),
-        #plugins=[bq_logging_plugin] if bq_logging_plugin else [],
+        plugins=[cache_logging_plugin],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
