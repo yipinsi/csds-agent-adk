@@ -227,7 +227,7 @@ def deploy_agent_engine_app(
     )
 
     agent_engine = AgentEngineApp(
-        agent=app,
+        app=app,
         enable_tracing=True,
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
