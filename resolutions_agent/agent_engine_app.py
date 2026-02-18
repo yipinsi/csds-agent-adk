@@ -219,7 +219,7 @@ def deploy_agent_engine_app(
     cloud_logger = logging_client.logger(__name__)
 
     app = App(
-        name="csds-resolutions-bot",
+        name="csds_resolutions_bot",
         root_agent=root_agent,
         context_cache_config=ContextCacheConfig(
             min_tokens=4000,
