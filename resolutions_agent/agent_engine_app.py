@@ -38,7 +38,7 @@ from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
 from resolutions_agent.utils.cache_logging_plugin import CacheLoggingPlugin
-from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
+#from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
@@ -219,31 +219,6 @@ def deploy_agent_engine_app(
     cloud_logger = logging_client.logger(__name__)
     cache_logging_plugin = CacheLoggingPlugin(cloud_logger)
 
-    # BigQuery Analytics Plugin - Full Observability
-    bq_logging_plugin = None
-    if project is not None:
-        bq_config = BigQueryLoggerConfig(
-            enabled=True,
-            gcs_bucket_name=artifacts_bucket_name,  # GCS offloading for large/multimodal content
-            log_multi_modal_content=True,  # Enable multimodal logging
-            max_content_length=500 * 1024,  # 500 KB inline limit
-            batch_size=10,  # Higher throughput batching
-            shutdown_timeout=10.0
-        )
-
-        bq_logging_plugin = BigQueryAgentAnalyticsPlugin(
-            project_id=project,
-            dataset_id="ccxchat",
-            table_id="agent_events_v2",
-            config=bq_config,
-            location="us-central1"  # Match Agent Engine location
-        )
-
-    # Collect all plugins
-    plugins_list = [cache_logging_plugin]
-    if bq_logging_plugin:
-        plugins_list.append(bq_logging_plugin)
-
     agent_engine = AgentEngineApp(
         agent=root_agent,
         enable_tracing=True,
@@ -252,7 +227,7 @@ def deploy_agent_engine_app(
             ttl_seconds=10800,
             cache_intervals=100,
         ),
-        plugins=plugins_list,
+        plugins=[cache_logging_plugin],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
