@@ -38,8 +38,6 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
-from resolutions_agent.utils.cache_logging_plugin import CacheLoggingPlugin
-#from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
@@ -57,6 +55,7 @@ class AgentEngineApp(AdkApp):
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
+        logging_client.setup_logging()
         self.logger = logging_client.logger(__name__)
 
         current_provider = trace.get_tracer_provider()
@@ -223,7 +222,7 @@ def deploy_agent_engine_app(
             ttl_seconds=10800,
             cache_intervals=100,
         ),
-        plugins=[CacheLoggingPlugin()],
+        plugins=[],
     )
 
     agent_engine = AgentEngineApp(
