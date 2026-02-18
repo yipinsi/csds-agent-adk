@@ -10,16 +10,10 @@ logger = logging.getLogger(__name__)
 
 
 class CacheLoggingPlugin(BasePlugin):
-    """Plugin that logs cache hit information to Google Cloud Logging."""
+    """Plugin that logs cache hit information."""
 
-    def __init__(self, cloud_logger):
-        """Initialize with Google Cloud Logging logger.
-
-        Args:
-            cloud_logger: Google Cloud Logging client logger instance
-        """
+    def __init__(self):
         super().__init__(name="cache_logging_plugin")
-        self.cloud_logger = cloud_logger
 
     async def after_model_callback(
         self, *, callback_context: CallbackContext, llm_response: LlmResponse
@@ -32,22 +26,11 @@ class CacheLoggingPlugin(BasePlugin):
 
             if cached > 0:
                 hit_pct = (cached / prompt) * 100 if prompt > 0 else 0
-
-                # Log to Cloud Logging
-                self.cloud_logger.log_struct({
-                    "message": "CACHE HIT",
-                    "cached_tokens": cached,
-                    "prompt_tokens": prompt,
-                    "total_tokens": total,
-                    "cache_hit_percentage": round(hit_pct, 1),
-                    "session_id": callback_context.session.id,
-                    "agent_name": callback_context.agent_name
-                }, severity="INFO")
-
-                # Log to Python logger (shows in app logs)
                 logger.info(
-                    f"CACHE HIT: {cached}/{prompt} tokens ({hit_pct:.1f}%) "
-                    f"- session: {callback_context.session.id} - agent: {callback_context.agent_name}"
+                    "CACHE HIT | cached=%d prompt=%d total=%d hit_pct=%.1f session=%s agent=%s",
+                    cached, prompt, total, hit_pct,
+                    callback_context.session.id,
+                    callback_context.agent_name,
                 )
 
         return None

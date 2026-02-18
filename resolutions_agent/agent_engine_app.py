@@ -215,9 +215,6 @@ def deploy_agent_engine_app(
         requirements = f.read().strip().split("\n")
 
 
-    logging_client = google_cloud_logging.Client()
-    cloud_logger = logging_client.logger(__name__)
-
     app = App(
         name="csds_resolutions_bot",
         root_agent=root_agent,
@@ -226,7 +223,7 @@ def deploy_agent_engine_app(
             ttl_seconds=10800,
             cache_intervals=100,
         ),
-        plugins=[CacheLoggingPlugin(cloud_logger)],
+        plugins=[CacheLoggingPlugin()],
     )
 
     agent_engine = AgentEngineApp(
