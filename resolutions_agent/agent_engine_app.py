@@ -21,6 +21,7 @@ import click
 import google.auth
 import vertexai
 from google.adk.agents.context_cache_config import ContextCacheConfig
+from google.adk.apps import App
 from google.adk.artifacts import GcsArtifactService
 from google.cloud import logging as google_cloud_logging
 from opentelemetry import trace
@@ -214,20 +215,23 @@ def deploy_agent_engine_app(
         requirements = f.read().strip().split("\n")
 
 
-    # Setup Cloud Logging for cache hit logging
     logging_client = google_cloud_logging.Client()
     cloud_logger = logging_client.logger(__name__)
-    cache_logging_plugin = CacheLoggingPlugin(cloud_logger)
 
-    agent_engine = AgentEngineApp(
-        agent=root_agent,
-        enable_tracing=True,
+    app = App(
+        name="csds-resolutions-bot",
+        root_agent=root_agent,
         context_cache_config=ContextCacheConfig(
             min_tokens=4000,
             ttl_seconds=10800,
             cache_intervals=100,
         ),
-        plugins=[cache_logging_plugin],
+        plugins=[CacheLoggingPlugin(cloud_logger)],
+    )
+
+    agent_engine = AgentEngineApp(
+        agent=app,
+        enable_tracing=True,
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
