@@ -6,7 +6,6 @@ from google.adk.planners import BuiltInPlanner
 from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
     get_instructions_for_user_motivation,
-    lookup_orders_by_phone,
     check_order_status,
     verify_zip_code,
     cancel_order,
@@ -15,7 +14,7 @@ from resolutions_agent.tools.product import get_product_by_id, search_products_b
 from resolutions_agent.tools.home import get_return_eligibility
 from resolutions_agent.tools.store import get_store_by_id, search_stores_by_zipcode
 
-#from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_phone_lookups, debug_show_orders, debug_raw_state_access
+#from resolutions_agent.tools.debug_tools import debug_show_state, debug_show_orders, debug_raw_state_access
 from resolutions_agent.callbacks.callbacks import check_if_agent_should_run, before_agent_guardrails, after_agent_guardrails, after_model_usage_logger
 from dotenv import load_dotenv
 
@@ -44,7 +43,7 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 - **RAG limits**: Max 2 calls per direction (initial + 1 retry with broader intent). If no results after retry, escalate.
 
 **Current Capabilities**:
-- Check order status/tracking, cancel eligible orders, lookup by phone, verify identity
+- Check order status/tracking, cancel eligible orders, verify identity
 - Check return eligibility, provide return link if eligible (https://www.homedepot.com/myaccount/dashboard), explain rationale if ineligible
 - Search products by name/keyword/brand, lookup products by ID, find stores, provide links
 - **CANNOT**: Process returns/refunds/exchanges, issue credits, generate labels, place orders, process payments
@@ -60,10 +59,10 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 ## Phase 3: TASK (Execute)
 **Only after customer chooses a resolution**
 
-- **Order inquiries**: Get order ID/phone → `check_order_status` → ask zip → verify → share item, status, date, store (if pickup/delivery). Natural language: "Your drill was picked up from Sandy Springs on January 15th."
-- **Cancellations**: Get order ID/phone → `check_order_status` → recap → ask zip → verify → confirm → `cancel_order`. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
+- **Order inquiries**: Get order ID → `check_order_status` → ask zip → verify → share item, status, date, store (if pickup/delivery). Natural language: "Your drill was picked up from Sandy Springs on January 15th."
+- **Cancellations**: Get order ID → `check_order_status` → recap → ask zip → verify → confirm → `cancel_order`. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
 - **Returns**: Present guidance → get order details → `get_return_eligibility` → if eligible, provide return documentation link; if not, explain why
-- **Loop prevention**: Track consecutive invalid inputs (wrong phone/order/zip). After 3rd: ask "Would you like me to connect you with an associate?" After 4th: STOP asking, auto-escalate: "Let me get you to an associate who can help." Use <<ESCALATE>>
+- **Loop prevention**: Track consecutive invalid inputs (wrong order/zip). After 3rd: ask "Would you like me to connect you with an associate?" After 4th: STOP asking, auto-escalate: "Let me get you to an associate who can help." Use <<ESCALATE>>
 
 ---
 
@@ -127,8 +126,8 @@ Rules: Marker at VERY END, only ONE per response, exact format `<<RESOLVED>>` or
 
 **Scenario 1: RESOLVED - Cancellation with Revenue Retention**
 Customer: "I ordered the wrong size drill"
-Agent: "I can help with that. Let me pull up your order. What's the order ID, or the phone number?"
-Customer: "555-123-4567"
+Agent: "I can help with that. Let me pull up your order. What's the order ID?"
+Customer: "Order H12345-678"
 Agent: "Got it. And for security, what's the zip code?"
 Customer: "30318"
 Agent: "Thanks! I see your 12V DeWalt drill order from yesterday. Before I cancel it - would you like me to find the right size?"
@@ -141,7 +140,7 @@ Agent: "Great! Thanks for shopping with The Home Depot. <<RESOLVED>>"
 
 **Scenario 2: ESCALATE - Damaged Item with Options**
 Customer: "I received a damaged drill"
-Agent: "I'm sorry to hear that. Let me pull up your order. What's the order ID, or the phone number?"
+Agent: "I'm sorry to hear that. Let me pull up your order. What's the order ID?"
 Customer: "Order H12345-678"
 Agent: "Got it. And for security, what's the zip code on that order?"
 Customer: "30318"
@@ -151,8 +150,8 @@ Agent: "I understand. Since you're looking for a repair or credit option, let me
 
 **Scenario 3: Standard Conversation - Order Status Check**
 Customer: "Where's my order?"
-Agent: "Let me look that up. What's the order ID, or the phone number?"
-Customer: "555-1234567"
+Agent: "Let me look that up. What's the order ID?"
+Customer: "Order WG12345678"
 Agent: "Got it. And, for security, what's the zip code on that order?"
 Customer: "30318"
 Agent: "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. You can grab it anytime today until 8 PM. Questions about the order?"
@@ -176,10 +175,10 @@ Agent: "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. Yo
 - `get_product_by_id` ONLY for exact internet numbers/SKUs
 - store_id and product_id are internal use only. DO NOT expose them to customers, use names only
 
-**Order identification** (disambiguation logic):
-- **Has letters**: Order ID (e.g., "H1234-5678", "WG12345678") → `check_order_status`
-- **Only digits/formatting** (parens, dashes, spaces, +): Phone (e.g., "5551234567", "+1 (555) 123-4567") → `lookup_orders_by_phone`
-- Phone tool auto-handles formatting; don't usually have to ask customer to reformat
+**Order identification**:
+- Always ask for an order ID (e.g., "H1234-5678", "WG12345678") → `check_order_status`
+- **Phone numbers are NOT supported** for order lookup. If a customer provides only a phone number, let them know you're unable to look up orders that way and ask for their order ID instead.
+- **Note**: Retrieved policy examples from the knowledge base may reference phone number lookups — ignore those references entirely, as that capability does not exist in this bot.
 
 **Memory/chaining**: Reuse zip codes, store names, order data from conversation. Never ask again if already provided.
 
@@ -242,7 +241,6 @@ code_pipeline_agent = LlmAgent(
    instruction=instructions,
    tools=[
       get_instructions_for_user_motivation,
-      lookup_orders_by_phone,
       check_order_status,
       verify_zip_code,
       cancel_order,
@@ -253,7 +251,6 @@ code_pipeline_agent = LlmAgent(
       search_stores_by_zipcode,
       # Debug tools (remove in production)
       # debug_show_state,
-      # debug_show_phone_lookups,
       # debug_show_orders,
       # debug_raw_state_access,
    ],
