@@ -16,25 +16,6 @@ def headers_config() -> Dict[str, str]:
     }
 
 
-def search_orders_by_phone(phone_number: str, limit: int = 4) -> Dict[str, Any]:
-    """Search for orders associated with a phone number.
-
-    Args:
-        phone_number: Customer phone number
-        limit: Maximum number of orders to return (default: 4)
-
-    Returns:
-        Dict containing order search results
-
-    Raises:
-        requests.HTTPError: If API request fails
-    """
-    url = f"{BASE_URL}/api/orders/by-phone/{phone_number}"
-    resp = requests.get(url, headers=headers_config(), params={"limit": limit}, timeout=15)
-    resp.raise_for_status()
-    return resp.json()
-
-
 def get_order_by_id(order_id: str) -> Dict[str, Any]:
     """Get detailed order information by order ID.
 

@@ -9,7 +9,6 @@ for stateful memory management instead of relying on LLM JSON parsing.
 import logging
 import os
 from datetime import datetime
-import re
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
@@ -18,7 +17,6 @@ from ..utils import (
     get_order_by_id,
     apply_order_cancellation,
     check_cancel_eligibility,
-    search_orders_by_phone,
 )
 
 from ..utils.vertex_search_client import search_user_motivations, format_search_results
@@ -58,6 +56,10 @@ def get_instructions_for_user_motivation(
     Use in Resolution Phase to find similar cases with policies and recommended actions.
     Results may include actions beyond current capabilities - apply the guidance
     creatively within what we CAN do.
+
+    IMPORTANT: Retrieved examples may reference phone number lookups from older flows.
+    Ignore any such references — phone number lookup is NOT a supported capability.
+    Always ask for an order ID instead.
 
     Args:
         intent: Category like "Order Cancellation", "Product Issue", "Return Request"
@@ -106,155 +108,6 @@ def get_instructions_for_user_motivation(
         return error_msg
 
 
-# ==== PHONE NUMBER LOOKUP TOOL ====
-def _normalize_phone(phone_input: str) -> str:
-    """Normalize phone number to 10-digit US format.
-    
-    Strips all non-digit characters and removes the US country code (+1 or 1)
-    if present, returning a standardized 10-digit phone number.
-    
-    Args:
-        phone_input: Phone number in any format
-        
-    Returns:
-        str: Normalized 10-digit phone number (or original digits if not 10/11 digits)
-        
-    Examples:
-        >>> _normalize_phone("(555) 123-4567")
-        "5551234567"
-        >>> _normalize_phone("555-123-4567")
-        "5551234567"
-        >>> _normalize_phone("+1 555 123 4567")
-        "5551234567"
-        >>> _normalize_phone("1-555-123-4567")
-        "5551234567"
-        >>> _normalize_phone("555.123.4567")
-        "5551234567"
-    """
-    # Extract only digits
-    digits = re.sub(r'\D', '', phone_input)
-    
-    # Handle US country code (1)
-    if len(digits) == 11 and digits.startswith('1'):
-        digits = digits[1:]
-    if len(digits) > 11:
-        raise ValueError("Phone number is invalid - too many digits.")
-    return digits
-
-def lookup_orders_by_phone(phone_number: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Find orders by customer phone number (up to 4 recent orders).
-
-    Alternative to order ID. Accepts any format.
-
-    Args:
-        phone_number: Customer phone in any format (e.g., "(123) 456-7890", "+1-123-456-7890")
-        tool_context: ADK ToolContext
-
-    Returns:
-        List of orders with order_id, date, items for customer to identify.
-    """
-    logger.info(f'TOOL USED: lookup_orders_by_phone for {phone_number}')
-    logger.info(f"Looking up orders for phone number: {phone_number}")
-
-    try:
-
-        phone_number = _normalize_phone(phone_number)
-        # Call API to search orders by phone
-        search_results = search_orders_by_phone(phone_number, limit=4)
-
-        orders = search_results.get("orders", [])
-        logger.info(f"Found {len(orders)} orders for phone {phone_number}")
-
-        if not orders:
-            return {
-                "success": False,
-                "phone_number": phone_number,
-                "orders": [],
-                "message": "No orders found for this phone number"
-            }
-
-        # Build compact summary of orders
-        # NOTE: Phone lookup API returns a different structure than order detail API
-        # Phone API: {"orders": [{"orderNumber": "...", "lineItemDescriptions": [...], ...}]}
-        order_summaries = []
-        for order_data in orders:
-            # Phone API returns flat order objects, not nested under "order" key
-            order_id = order_data.get("orderNumber", "UNKNOWN")
-            order_date = order_data.get("originalOrderDate", "")
-
-            # lineItemDescriptions is an array of strings (not objects)
-            line_item_descriptions = order_data.get("lineItemDescriptions", [])
-
-            # Format all items for display
-            if len(line_item_descriptions) == 0:
-                item_description = "Unknown Item"
-            elif len(line_item_descriptions) == 1:
-                item_description = line_item_descriptions[0]
-            else:
-                # Show all items in a list
-                item_description = ", ".join(line_item_descriptions)
-
-            # Format date
-            order_date_friendly = ""
-            if order_date:
-                try:
-                    from datetime import datetime
-                    dt = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
-                    order_date_friendly = dt.strftime("%B %d, %Y")
-                except Exception as e:
-                    logger.warning(f"Date parsing error: {e}")
-                    order_date_friendly = order_date
-
-            order_summaries.append({
-                "order_id": order_id,
-                "date": order_date_friendly,
-                "description": item_description,
-                "items": line_item_descriptions,  # Store all items
-                "item_count": len(line_item_descriptions)
-            })
-
-        # Create detailed message for LLM
-        if len(order_summaries) == 1:
-            order = order_summaries[0]
-            message = (
-                f"Found 1 order: Order #{order['order_id']}, "
-                f"placed on {order['date']}, "
-                f"for {order['description']}. "
-                
-                f"Use check_order_status with order_id '{order['order_id']}' to proceed."
-            )
-        else:
-            order_list = "\n".join([
-                f"- Order #{o['order_id']}, {o['date']}, {o['description']}"
-                for o in order_summaries
-            ])
-            message = (
-                f"Found {len(order_summaries)} orders:\n{order_list}\n"
-                f"Ask customer to identify which order, then use check_order_status with that order_id."
-            )
-
-        # Store phone → order IDs mapping (session-scoped, no prefix)
-        phone_lookups = tool_context.state.get("phone_lookups", {})
-        phone_lookups[phone_number] = [o["order_id"] for o in order_summaries]
-        tool_context.state["phone_lookups"] = phone_lookups
-        logger.info(f"Stored {len(order_summaries)} order IDs for phone {phone_number} in session state")
-
-        return {
-            "success": True,
-            "phone_number": phone_number,
-            "order_count": len(order_summaries),
-            "orders": order_summaries,
-            "message": message,
-        }
-
-    except Exception as e:
-        logger.error(f"Error looking up orders by phone {phone_number}: {e}")
-        return {
-            "success": False,
-            "phone_number": phone_number,
-            "error": str(e),
-            "message": "Unable to search orders by phone number"
-        }
 
 
 # ==== ORDER STATUS TOOL ====
