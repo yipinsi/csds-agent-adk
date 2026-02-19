@@ -171,10 +171,18 @@ def after_model_usage_logger(
         candidates_tokens = getattr(usage, 'candidates_token_count', 0)
         total_tokens = getattr(usage, 'total_token_count', 0)
 
+        cached_tokens = getattr(usage, 'cached_content_token_count', 0) or 0
+        hit_pct = (cached_tokens / prompt_tokens * 100) if prompt_tokens and cached_tokens else 0
+
         logger.info(
             f"Model Response Usage | Prompt: {prompt_tokens}, "
             f"Candidates: {candidates_tokens}, Total: {total_tokens}"
         )
+        if cached_tokens:
+            logger.info(
+                f"CACHE HIT | cached={cached_tokens} prompt={prompt_tokens} "
+                f"hit_pct={hit_pct:.1f}%"
+            )
     else:
         logger.warning(f"No usage_metadata in model response. Response type: {type(llm_response)}")
 

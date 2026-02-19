@@ -20,6 +20,8 @@ from typing import Any
 import click
 import google.auth
 import vertexai
+from google.adk.agents.context_cache_config import ContextCacheConfig
+from google.adk.apps import App
 from google.adk.artifacts import GcsArtifactService
 from google.cloud import logging as google_cloud_logging
 from opentelemetry import trace
@@ -36,7 +38,6 @@ from resolutions_agent.utils.deployment import (
 from resolutions_agent.utils.gcs import create_bucket_if_not_exists
 from resolutions_agent.utils.tracing import CloudTraceLoggingSpanExporter
 from resolutions_agent.utils.typing import Feedback
-#from google.adk.plugins.bigquery_agent_analytics_plugin import BigQueryAgentAnalyticsPlugin, BigQueryLoggerConfig
 
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
@@ -54,6 +55,7 @@ class AgentEngineApp(AdkApp):
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
+        logging_client.setup_logging()
         self.logger = logging_client.logger(__name__)
 
         current_provider = trace.get_tracer_provider()
@@ -212,32 +214,20 @@ def deploy_agent_engine_app(
         requirements = f.read().strip().split("\n")
 
 
-    '''
-    # BQ Plugin
-    bq_logging_plugin = None
-    if project is not None:
-        bq_config = BigQueryLoggerConfig(
-            enabled=True,
-            gcs_bucket_name=staging_bucket_uri, # Enable GCS offloading for multimodal content
-            log_multi_modal_content=False,
-            max_content_length=500 * 1024, # 500 KB limit for inline text
-            batch_size=10, # Default is 1 for low latency, increase for high throughput
-            shutdown_timeout=10.0
-        )
-
-        bq_logging_plugin = BigQueryAgentAnalyticsPlugin(
-            project_id=project,
-            dataset_id="ccxchat",
-            table_id="agent_events_v2", # default table name is agent_events_v2
-            config=bq_config,
-            location="global"  # Must match GOOGLE_CLOUD_LOCATION and Agent Engine location
-        ) 
-    '''
+    app = App(
+        name="csds_resolutions_bot",
+        root_agent=root_agent,
+        context_cache_config=ContextCacheConfig(
+            min_tokens=4000,
+            ttl_seconds=10800,
+            cache_intervals=100,
+        ),
+        plugins=[],
+    )
 
     agent_engine = AgentEngineApp(
-        agent=root_agent,
+        app=app,
         enable_tracing=True,
-        #plugins=[bq_logging_plugin] if bq_logging_plugin else [],
         artifact_service_builder=lambda: GcsArtifactService(
             bucket_name=artifacts_bucket_name
         ),
