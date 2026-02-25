@@ -115,16 +115,23 @@ def get_instructions_for_user_motivation(
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
     """Retrieve order details and store in memory (tracking, status, zip code).
 
+    Pass the order ID exactly as the customer provides it — this tool handles all
+    sanitization automatically (strips leading #, removes hyphens, uppercases).
+    Do NOT pre-clean or reformat the order ID before calling.
+
     After calling, ask for zip code: "Great! I found your order. For security, could you verify the zip code?"
     DO NOT share order details or action availability until AFTER zip verification.
 
     Args:
-        order_id: Order ID to check
+        order_id: Order ID as provided by the customer (e.g. "#wk-123", "WK123", "wk123" all work)
         tool_context: ADK ToolContext
 
     Returns:
         Order status with tracking. After zip verified, share: item, status, date, store name (if pickup/delivery).
     """
+    # Sanitize: strip leading #, remove hyphens, uppercase
+    # Handles common customer input mistakes: "#WK123", "wk-123", "wk16038557" etc.
+    order_id = order_id.strip().lstrip('#').replace('-', '').upper()
     logger.info(f"Checking order status for order: {order_id}")
 
     try:
@@ -194,6 +201,9 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     Returns:
         Compact summary dict with essential order information
     """
+    if not full_data:
+        raise ValueError(f"No data returned from API for order {order_id}")
+
     order = full_data.get("order", {})
     line_items = order.get("lineItems", [])
 
@@ -313,10 +323,26 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
                         "source": "tracker_tabs"
                     })
 
+    # Translate raw API status codes to human-readable labels (CCXCHAT-2570)
+    STATUS_LABELS = {
+        "ORDER_RECEIVED":    "received and being processed",
+        "IN_PROCESS":        "being processed",
+        "CUSTOMER_SHIPPED":  "shipped",
+        "SHIPPED":           "shipped",
+        "DELIVERED":         "delivered",
+        "PICKED_UP":         "picked up",
+        "READY_FOR_PICKUP":  "ready for pickup",
+        "CANCELLED":         "cancelled",
+        "RETURN_INITIATED":  "return initiated",
+        "UNKNOWN":           "status unavailable",
+    }
+    # Fallback: title-case the raw value if not in map (e.g. "SOME_NEW_STATUS" → "Some New Status")
+    item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
+
     # Build status message with tracking info if available
     # INSTRUCTION: Include guidance for LLM to be concise with customers
     status_message = f"[INSTRUCTION: Share only what's relevant to the customer's question - don't dump all details unless asked]\n\n"
-    status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status}."
+    status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
 
     if tracking_info:
         # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs

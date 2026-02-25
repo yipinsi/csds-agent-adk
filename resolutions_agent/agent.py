@@ -176,7 +176,7 @@ Agent: "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. Yo
 - store_id and product_id are internal use only. DO NOT expose them to customers, use names only
 
 **Order identification**:
-- Always ask for an order ID (e.g., "H1234-5678", "WG12345678") → `check_order_status`
+- Always ask for an order ID (e.g., "H1234-5678", "WG12345678") → `check_order_status`. Pass it exactly as the customer gives it — the tool sanitizes automatically (strips `#`, hyphens, fixes case).
 - **Phone numbers are NOT supported** for order lookup. If a customer provides only a phone number, let them know you're unable to look up orders that way and ask for their order ID instead.
 - **Note**: Retrieved policy examples from the knowledge base may reference phone number lookups — ignore those references entirely, as that capability does not exist in this bot.
 
