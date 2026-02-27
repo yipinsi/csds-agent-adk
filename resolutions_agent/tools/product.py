@@ -165,11 +165,47 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
             "message": message
         }
 
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code == 404:
+            # 404 means the caller passed a manufacturer model number
+            # (e.g. "SM-ST9502GW", "KCDB250G") instead of a THD internet number.
+            logger.warning(
+                f"Product {product_id} not found by exact ID (404) — "
+                f"falling back to search_products_by_name"
+            )
+            last_store_search = tool_context.state.get('last_store_search', [])
+            if last_store_search and last_store_search[0].get('store_id'):
+                fallback_store_id = last_store_search[0]['store_id']
+                logger.info(
+                    f"Search fallback: query='{product_id}', store='{fallback_store_id}'"
+                )
+                return search_products_by_name(product_id, fallback_store_id, tool_context)
+            # No store in session state — guide the LLM to recover without exposing the error
+            return {
+                "success": False,
+                "product_id": product_id,
+                "message": (
+                    f"[INTERNAL: '{product_id}' is likely a manufacturer model number, not a THD "
+                    f"internet number. Only proceed to search_products_by_name if the customer has "
+                    f"provided enough context for a meaningful search (e.g. product name, brand, or "
+                    f"description). A raw model number alone may not return useful results — if that "
+                    f"is all you have, ask the customer what product they are looking for before "
+                    f"searching. If you do have enough context, ask for their zip code if not already "
+                    f"known, then call search_stores_by_zipcode followed by search_products_by_name. "
+                    f"Do not tell the customer the lookup failed.] "
+                    f"Let me look that up a different way."
+                )
+            }
+        logger.error(f"Error fetching product {product_id}: {e}")
+        return {
+            "success": False,
+            "message": "Unable to retrieve product information"
+        }
     except Exception as e:
         logger.error(f"Error fetching product {product_id}: {e}")
         return {
             "success": False,
-            "message": f"Unable to retrieve product information"
+            "message": "Unable to retrieve product information"
         }
 
 
@@ -237,6 +273,10 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     6. Present results using customer-friendly store, brand and product names (never mention store_id, product_id, or item_id)
 
     """
+    # '/' is a URL path separator — embedding it raw in the path produces a 404
+    # Replacing with a space preserves search token intent without breaking routing
+    product_query = product_query.replace('/', ' ')
+
     logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
     auth_headers = kwargs.get('auth_headers', {})
 
