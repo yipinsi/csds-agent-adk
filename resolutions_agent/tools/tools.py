@@ -8,7 +8,8 @@ for stateful memory management instead of relying on LLM JSON parsing.
 
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Dict
 
 from google.adk.tools import ToolContext
@@ -44,6 +45,29 @@ def _get_vertex_search_engine_id() -> str:
             "Environment variable VERTEX_SEARCH_ENGINE_ID must be set to a valid Vertex AI Search engine ID."
         )
     return engine_id
+
+
+# ==== DATETIME TOOL ====
+
+def get_current_datetime(timezone_name: str = "America/New_York") -> str:
+    """Get the current date and time.
+
+    Call this when you need to reason about dates or times — e.g. store hours,
+    delivery promises, or cancellation/return windows. Do not call on every turn.
+
+    Args:
+        timezone_name: IANA timezone name. Defaults to Eastern (America/New_York).
+                       Pass the store or customer's local timezone when known
+                       (e.g. "America/Chicago", "America/Denver", "America/Los_Angeles").
+                       You can infer this from the store's state in a previous lookup.
+    """
+    try:
+        tz = ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        logger.warning(f"Unknown timezone '{timezone_name}', falling back to Eastern")
+        tz = ZoneInfo("America/New_York")
+    now = datetime.now(tz)
+    return now.strftime(f"Today is %A, %B %d, %Y. Current time: %I:%M %p ({timezone_name}).")
 
 
 # ==== RAG RETRIEVAL TOOL ====

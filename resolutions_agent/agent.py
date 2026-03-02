@@ -5,6 +5,7 @@ from google.adk.agents import LlmAgent
 from google.adk.planners import BuiltInPlanner
 from google.genai.types import GenerateContentConfig, HttpOptions, HttpRetryOptions, ThinkingConfig
 from resolutions_agent.tools.tools import (
+    get_current_datetime,
     get_instructions_for_user_motivation,
     check_order_status,
     verify_zip_code,
@@ -170,6 +171,15 @@ Agent: "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. Yo
 - By ID: `get_store_by_id(store_id)`
 - By zip: `search_stores_by_zipcode(zipcode, radius=100, page_size=4)` → share nearest store details concisely
 
+**Current date/time** (`get_current_datetime`):
+Call once when you need temporal context — do not call on every turn. Relevant for:
+- Telling a customer whether a store is currently open based on its hours
+- Reasoning about delivery promises — whether an estimated delivery date has passed, if a delivery is late, or how far out a delivery window is or even when an order was placed (e.g. "placed 3 days ago")
+- Any question involving "today", "now", or "this week"
+- Explaining cancellation windows (remorse period) or return eligibility timelines to a customer
+
+Defaults to Eastern time. If you already know the store or customer's region (e.g. from a store lookup or zip code), or as an order-related variable, pass the correct IANA timezone: `"America/Chicago"`, `"America/Denver"`, `"America/Los_Angeles"`, etc.
+
 **Tool selection**:
 - `search_products_by_name` for keywords, brands, vague queries
 - `get_product_by_id` ONLY for exact internet numbers/SKUs
@@ -218,6 +228,7 @@ Use "associate," not "human/live human."
 """
 
 
+
 def _before_agent_callback(callback_context):
     # Guardrails first
     guardrails_result = before_agent_guardrails(callback_context)
@@ -240,6 +251,7 @@ code_pipeline_agent = LlmAgent(
    description=description,
    instruction=instructions,
    tools=[
+      get_current_datetime,
       get_instructions_for_user_motivation,
       check_order_status,
       verify_zip_code,
