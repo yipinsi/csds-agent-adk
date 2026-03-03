@@ -178,6 +178,13 @@ def deploy_agent_engine_app(
     # Parse environment variables if provided
     env_vars = parse_env_vars(set_env_vars)
 
+    # Agent Engine reserves these variables and will reject the deployment 400 if appearring in env_vars
+    _RESERVED = {"GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_CLOUD_REGION"}
+    for _key in _RESERVED:
+        if _key in env_vars:
+            logging.info(f"Removing reserved env var '{_key}' from deployment config")
+            del env_vars[_key]
+
     if not project:
         _, project = google.auth.default()
     if not staging_bucket_uri:
