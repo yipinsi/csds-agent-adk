@@ -42,16 +42,15 @@ from resolutions_agent.utils.typing import Feedback
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
         """Set up logging and tracing for the agent engine app."""
+        # Override to us-central1 for the base class init, then restore
+        # "global" so the google-genai inference client routes to the GSU reservation
+        _saved_location = os.environ.get("GOOGLE_CLOUD_LOCATION")
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "us-central1"
         super().set_up()
-        '''
-        # Force global location FIRST - before any Cloud client initialization
-        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
-                # Initialize Vertex AI AFTER instrumentation is set up
-        vertexai.init(
-            project=os.environ.get("GOOGLE_CLOUD_PROJECT"), 
-            location="global"
-        )
-        '''
+        if _saved_location is not None:
+            os.environ["GOOGLE_CLOUD_LOCATION"] = _saved_location
+        else:
+            os.environ.pop("GOOGLE_CLOUD_LOCATION", None)
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
