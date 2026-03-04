@@ -1,6 +1,7 @@
 import os
 import logging
 import requests
+from urllib.parse import quote
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 from google.adk.tools import ToolContext
@@ -184,16 +185,16 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
             return {
                 "success": False,
                 "product_id": product_id,
-                "message": (
-                    f"[INTERNAL: '{product_id}' is likely a manufacturer model number, not a THD "
-                    f"internet number. Only proceed to search_products_by_name if the customer has "
-                    f"provided enough context for a meaningful search (e.g. product name, brand, or "
-                    f"description). A raw model number alone may not return useful results — if that "
-                    f"is all you have, ask the customer what product they are looking for before "
-                    f"searching. If you do have enough context, ask for their zip code if not already "
-                    f"known, then call search_stores_by_zipcode followed by search_products_by_name. "
-                    f"Do not tell the customer the lookup failed.] "
-                    f"Let me look that up a different way."
+                "message": "Let me look that up a different way.",
+                "llm_hint": (
+                    f"'{product_id}' is likely a manufacturer model number, not a THD internet number. "
+                    f"Only proceed to search_products_by_name if the customer has provided enough context "
+                    f"for a meaningful search (e.g. product name, brand, or description). A raw model "
+                    f"number alone may not return useful results — if that is all you have, ask the "
+                    f"customer what product they are looking for before searching. If you do have enough "
+                    f"context, ask for their zip code if not already known, then call "
+                    f"search_stores_by_zipcode followed by search_products_by_name. "
+                    f"Do not tell the customer the lookup failed."
                 )
             }
         logger.error(f"Error fetching product {product_id}: {e}")
@@ -273,9 +274,8 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     6. Present results using customer-friendly store, brand and product names (never mention store_id, product_id, or item_id)
 
     """
-    # '/' is a URL path separator — embedding it raw in the path produces a 404
-    # Replacing with a space preserves search token intent without breaking routing
-    product_query = product_query.replace('/', ' ')
+    # safe='' ensures all reserved characters (/, #, ?, &, %, +, \, etc.) are url-safe
+    product_query = quote(product_query, safe='')
 
     logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
     auth_headers = kwargs.get('auth_headers', {})
