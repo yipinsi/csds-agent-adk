@@ -25,6 +25,20 @@ logger = logging.getLogger(__name__)
 
 VERTEX_SEARCH_LOCATION = 'global'
 
+# Translate raw API status codes to human-readable labels (CCXCHAT-2570)
+STATUS_LABELS = {
+    "ORDER_RECEIVED":    "received and being processed",
+    "IN_PROCESS":        "being processed",
+    "CUSTOMER_SHIPPED":  "shipped",
+    "SHIPPED":           "shipped",
+    "DELIVERED":         "delivered",
+    "PICKED_UP":         "picked up",
+    "READY_FOR_PICKUP":  "ready for pickup",
+    "CANCELLED":         "cancelled",
+    "RETURN_INITIATED":  "return initiated",
+    "UNKNOWN":           "status unavailable",
+}
+
 def _get_vertex_search_engine_id() -> str:
     """Lazily retrieves and validates the Vertex Search Engine ID.
     
@@ -208,7 +222,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     line_items = order.get("lineItems", [])
 
     # Get ALL line item statuses and check for mixed states
-    item_statuses = [item.get("status", "UNKNOWN") for item in line_items]
+    item_statuses = [item.get("status") or "UNKNOWN" for item in line_items]
     item_descriptions = [item.get("description", "Unknown Item") for item in line_items]
 
     # Check if statuses are mixed across items
@@ -323,19 +337,6 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
                         "source": "tracker_tabs"
                     })
 
-    # Translate raw API status codes to human-readable labels (CCXCHAT-2570)
-    STATUS_LABELS = {
-        "ORDER_RECEIVED":    "received and being processed",
-        "IN_PROCESS":        "being processed",
-        "CUSTOMER_SHIPPED":  "shipped",
-        "SHIPPED":           "shipped",
-        "DELIVERED":         "delivered",
-        "PICKED_UP":         "picked up",
-        "READY_FOR_PICKUP":  "ready for pickup",
-        "CANCELLED":         "cancelled",
-        "RETURN_INITIATED":  "return initiated",
-        "UNKNOWN":           "status unavailable",
-    }
     # Fallback: title-case the raw value if not in map (e.g. "SOME_NEW_STATUS" → "Some New Status")
     item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
 
