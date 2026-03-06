@@ -35,7 +35,7 @@ jobs:
 
   wiz-scan:
     needs: [ deploy-approval ]
-    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yml@main
+    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yml@v4.5.0
     with:
       break-the-build: true
       dockerfile-path: agent_adapter/Dockerfile
