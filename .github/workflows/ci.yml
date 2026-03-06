@@ -59,3 +59,20 @@ jobs:
 
       - name: Run tests
         run: uvx pytest
+
+  wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [get-python-versions, ruff-lint-and-format, pytest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Wiz CLI
+        run: curl -o wizcli https://wizcli.app.wiz.io/wizcli && chmod +x wizcli
+
+      - name: Authenticate Wiz
+        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Directory Scan
+        # Scans Agent code, requirements.txt, and any IaC files
+        run: ./wizcli directory scan --path . --policy "Default Software Composition Analysis"
