@@ -42,7 +42,7 @@ jobs:
     secrets:
       WIZ_ID: ${{ secrets.WIZ_ID }}
       WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
-      GITHUB_ACTION_TOKEN: ${{ secrets.GH_TOKEN }}
+      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   agent-adapter-deploy:
     runs-on: one-thd-gcp
