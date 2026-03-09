@@ -33,9 +33,20 @@ jobs:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
       GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
 
+  wiz-scan:
+    needs: [ deploy-approval ]
+    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yaml@v4.5.0
+    with:
+      break-the-build: true
+      dockerfile-path: agent_adapter/Dockerfile
+    secrets:
+      WIZ_ID: ${{ secrets.WIZ_ID }}
+      WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
+      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   agent-adapter-deploy:
     runs-on: one-thd-gcp
-    needs: [ deploy-approval ]
+    needs: [ deploy-approval, wiz-scan ]
     permissions:
       id-token: write
       contents: read
