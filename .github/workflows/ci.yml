@@ -64,16 +64,17 @@ jobs:
 
   wiz-scan:
     runs-on: ubuntu-latest
-    needs: [get-python-versions]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Download Wiz CLI
-        run: curl -o wizcli https://wizcli.app.wiz.io/wizcli && chmod +x wizcli
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: curl -o wizcli https://wizcli.app.wiz.io/v1/wizcli && chmod +x wizcli
 
       - name: Authenticate Wiz
         run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
 
-      - name: Run Directory Scan
-        run: ./wizcli dir scan --path .
+      - name: Run Unified Scan
+        # v1 uses 'scan' for everything. It will auto-detect SCA and IaC files.
+        run: ./wizcli scan --path . --policy "Default Software Composition Analysis"
