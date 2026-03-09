@@ -67,6 +67,17 @@ jobs:
           echo "Branch not allowed for production deployment. Use 'main' branch."
           exit 1
 
+      - name: Import Vault Secrets
+        uses: hashicorp/vault-action@v3.0.0
+        with:
+            url: https://read.vault-llc.homedepot.com/
+            namespace: merch-it/llc-merch-it-p1
+            role: ghactions-ccxchatbot-093215
+            method: jwt
+            exportEnv: true
+            secrets: |
+                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env }} | VAULT_AGENT_ENV_VARS_B64;
+
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -96,5 +107,5 @@ jobs:
       
       - name: Deploy to Vertex AI Agent Engine
         run: |
-          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1 --set-env-vars='base64:${{ secrets.AGENT_ENV_VARS_B64 }}'"
+          make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1 --set-env-vars='base64:${{ env.VAULT_AGENT_ENV_VARS_B64 }}'"
           
