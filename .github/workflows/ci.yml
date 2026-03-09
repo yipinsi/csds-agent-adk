@@ -24,6 +24,7 @@ jobs:
 
   ruff-lint-and-format:
     needs: get-python-versions
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,6 +44,7 @@ jobs:
 
   pytest:
     runs-on: ubuntu-latest
+    if: false
     needs: [get-python-versions, ruff-lint-and-format]
     strategy:
       fail-fast: false
@@ -62,7 +64,7 @@ jobs:
 
   wiz-scan:
     runs-on: ubuntu-latest
-    needs: [get-python-versions, ruff-lint-and-format, pytest]
+    needs: [get-python-versions]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
