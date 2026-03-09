@@ -77,4 +77,4 @@ jobs:
 
       - name: Run Directory Scan
         # Scans Agent code, requirements.txt, and any IaC files
-        run: ./wizcli directory scan --path . --policy "Default Software Composition Analysis"
+        run: ./wizcli sca scan --path . --policy "Default Software Composition Analysis"
