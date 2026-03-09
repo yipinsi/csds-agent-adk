@@ -36,9 +36,27 @@ jobs:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
       GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
 
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [ deploy-approval ]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: curl -o wizcli https://wizcli.app.wiz.io/v1/wizcli && chmod +x wizcli
+
+      - name: Authenticate Wiz
+        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: ./wizcli scan dir .
+
   agent-engine-deploy:
     runs-on: one-thd-gcp
-    needs: [ deploy-approval ]
+    needs: [ deploy-approval, resolutions-agent-wiz-scan ]
     permissions:
       id-token: write
       contents: read

@@ -26,6 +26,32 @@ on:
       - 'uv.lock'
 
 jobs:
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: curl -o wizcli https://wizcli.app.wiz.io/v1/wizcli && chmod +x wizcli
+
+      - name: Authenticate Wiz
+        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: ./wizcli scan dir .
+
+  agent-adapter-wiz-scan:
+    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yaml@v4.5.0
+    with:
+      break-the-build: true
+      dockerfile-path: agent_adapter/Dockerfile
+    secrets:
+      WIZ_ID: ${{ secrets.WIZ_ID }}
+      WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
+      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   test:
     runs-on: ubuntu-latest
     permissions:
