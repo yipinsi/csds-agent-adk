@@ -75,6 +75,9 @@ jobs:
       - name: Authenticate Wiz
         run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
 
+      - name: Check Wiz Help
+        run: ./wizcli --help
+
       - name: Run Directory Scan
         # This uses the unified scan command which is the most compatible across recent versions
         run: ./wizcli scan --path . --policy "Default Software Composition Analysis" --scanner "SCA"
