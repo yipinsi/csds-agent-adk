@@ -24,7 +24,6 @@ jobs:
 
   ruff-lint-and-format:
     needs: get-python-versions
-    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -44,7 +43,6 @@ jobs:
 
   pytest:
     runs-on: ubuntu-latest
-    if: false
     needs: [get-python-versions, ruff-lint-and-format]
     strategy:
       fail-fast: false
