@@ -76,5 +76,5 @@ jobs:
         run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
 
       - name: Run Directory Scan
-        # Scans Agent code, requirements.txt, and any IaC files
-        run: ./wizcli sca scan --path . --policy "Default Software Composition Analysis"
+        # This uses the unified scan command which is the most compatible across recent versions
+        run: ./wizcli scan --path . --policy "Default Software Composition Analysis" --scanner "SCA"
