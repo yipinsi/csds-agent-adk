@@ -79,5 +79,4 @@ jobs:
         run: ./wizcli --help
 
       - name: Run Directory Scan
-        # This uses the unified scan command which is the most compatible across recent versions
-        run: ./wizcli scan --path . --policy "Default Software Composition Analysis" --scanner "SCA"
+        run: ./wizcli dir scan --path . --policy "Default Software Composition Analysis"
