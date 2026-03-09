@@ -66,15 +66,22 @@ jobs:
     runs-on: ubuntu-latest
     needs: [get-python-versions]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Wiz CLI-Scan
+        uses: wiz-sec/wizcli-github-action@v1
+        with:
+          wiz_id: ${{ secrets.WIZ_ID }}
+          wiz_secret: ${{ secrets.WIZ_SECRET }}
+          command: sca scan --path . --policy "Default Software Composition Analysis"
 
-      - name: Download Wiz CLI
-        run: curl -o wizcli https://wizcli.app.wiz.io/wizcli && chmod +x wizcli
-
-      - name: Authenticate Wiz
-        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
-
-      - name: Run Directory Scan
-        # Scans Agent code, requirements.txt, and any IaC files
-        run: ./wizcli sca scan --path . --policy "Default Software Composition Analysis"
+#      - name: Checkout code
+#        uses: actions/checkout@v4
+#
+#      - name: Download Wiz CLI
+#        run: curl -o wizcli https://wizcli.app.wiz.io/wizcli && chmod +x wizcli
+#
+#      - name: Authenticate Wiz
+#        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+#
+#      - name: Run Directory Scan
+#        # Scans Agent code, requirements.txt, and any IaC files
+#        run: ./wizcli sca scan --path . --policy "Default Software Composition Analysis"
