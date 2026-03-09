@@ -64,6 +64,7 @@ jobs:
 
   wiz-scan:
     runs-on: ubuntu-latest
+    needs: [get-python-versions, ruff-lint-and-format, pytest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -77,4 +78,4 @@ jobs:
 
       - name: Run Unified Scan
         # v1 syntax: scan dir [path] [flags]
-        run: ./wizcli scan dir . --policy "Default Software Composition Analysis"
+        run: ./wizcli scan dir .
