@@ -76,5 +76,5 @@ jobs:
         run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
 
       - name: Run Unified Scan
-        # v1 uses 'scan' for everything. It will auto-detect SCA and IaC files.
-        run: ./wizcli scan --path . --policy "Default Software Composition Analysis"
+        # v1 syntax: scan dir [path] [flags]
+        run: ./wizcli scan dir . --policy "Default Software Composition Analysis"
