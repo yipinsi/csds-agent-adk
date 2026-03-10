@@ -78,14 +78,3 @@ jobs:
       - name: Run Unified Scan
         # v1 syntax: scan dir [path] [flags]
         run: ./wizcli scan dir .
-
-  agent-adapter-wiz-scan:
-    needs: [ test ]
-    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yaml@v4.5.0
-    with:
-      break-the-build: true
-      dockerfile-path: agent_adapter/Dockerfile
-    secrets:
-      WIZ_ID: ${{ secrets.WIZ_ID }}
-      WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
-      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
