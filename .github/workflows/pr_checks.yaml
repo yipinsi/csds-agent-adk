@@ -52,6 +52,7 @@ jobs:
       WIZ_ID: ${{ secrets.WIZ_ID }}
       WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
       GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   test:
     runs-on: ubuntu-latest
     permissions:
