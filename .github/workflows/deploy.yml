@@ -76,7 +76,7 @@ jobs:
             method: jwt
             exportEnv: true
             secrets: |
-                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env }} | VAULT_AGENT_ENV_VARS_B64;
+                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env || 'dv' }} | VAULT_AGENT_ENV_VARS_B64;
 
       - name: Checkout code
         uses: actions/checkout@v4
