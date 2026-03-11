@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import requests
 from functools import wraps
 from typing import Callable
@@ -23,31 +23,50 @@ class TokenData(BaseModel):
 
 class ClientConfig(BaseModel):
     client_id: str | None
-    scopes: list[str] = []
+    scopes: list[str] = Field(default_factory=list)
     client_secret: str | None
     token_url: str | None
     access_token: TokenData | None = None
-    
-def _get_token(client_id, client_secret, scope, token_url=None) -> TokenData:
-  if token_url is None:
-    raise ValueError("token_url must be provided to obtain token.")
-  resp = requests.post(
-    token_url,
-    data={
-      "grant_type": "client_credentials",
-      "client_id": client_id,
-      "client_secret": client_secret,
-      "scope": scope,
-    },
-  )
-  resp.raise_for_status()
-  grant = resp.json()
-  return TokenData(
-    access_token=grant["access_token"],
-    token_type=grant["token_type"],
-    expires_at=int(time.time() + grant["expires_in"]), 
-    obtained_at=int(time.time())
-  )
+
+TOKEN_REQUEST_TIMEOUT_SECONDS = 10
+
+
+def _get_token(client_id: str, client_secret: str, scope: str | None, token_url: str | None = None) -> TokenData:
+    if not token_url:
+        raise ValueError("token_url must be provided to obtain token.")
+    if not client_id or not client_secret:
+        raise ValueError("client_id and client_secret must be provided to obtain token.")
+
+    scope_value = (scope or "").strip()
+    payload = {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+    if scope_value:
+        payload["scope"] = scope_value
+
+    try:
+        resp = requests.post(
+            token_url,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data=payload,
+            timeout=TOKEN_REQUEST_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+    except requests.HTTPError as e:
+        status = e.response.status_code if e.response is not None else "unknown"
+        body = (e.response.text[:500] if e.response is not None else "")
+        logger.error("Token endpoint request failed (status=%s, url=%s, response=%s)", status, token_url, body)
+        raise RuntimeError(f"Token request failed with status {status}: {body}") from e
+
+    grant = resp.json()
+    return TokenData(
+        access_token=grant["access_token"],
+        token_type=grant["token_type"],
+        expires_at=int(time.time() + grant["expires_in"]),
+        obtained_at=int(time.time())
+    )
 
 @controlled
 class AuthManager:
