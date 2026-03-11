@@ -202,3 +202,6 @@ uv run python remote_client.py --user-id SVOCID0123456789 delete-session --sessi
 ```
 python3 scripts/generate_env_secret.py --env-file resolutions_agent/.env.dev
 ```
+
+you can find the environment configurations for the agent env at 
+https://galaxy.homedepot.com/thd-secrets/safe/ccxchatbot-093215/mrt-agent-env

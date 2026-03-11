@@ -25,17 +25,28 @@ concurrency:
 
 jobs:
   deploy-approval:
-    uses: one-thd/autobot-ci-cd/.github/workflows/step_validate_cr.yml@master
+    uses: one-thd/thdivr-toolkit/.github/workflows/step_validate_cr.yml@master
     with:
       cr-number: ${{ inputs.cr_number }}
-      environment: ${{ inputs.env == 'pr' && 'prod' || inputs.env }}
+      environment: ${{ inputs.env }}
     secrets:
-      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
-      GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      SNOWQL_CLIENT_SECRET_PR: ${{ secrets.SNOWQL_CLIENT_SECRET_PR }}
+
+  wiz-scan:
+    needs: [ deploy-approval ]
+    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yaml@v4.5.0
+    with:
+      break-the-build: true
+      dockerfile-path: agent_adapter/Dockerfile
+    secrets:
+      WIZ_ID: ${{ secrets.WIZ_ID }}
+      WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
+      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   agent-adapter-deploy:
     runs-on: one-thd-gcp
-    needs: [ deploy-approval ]
+    needs: [ deploy-approval, wiz-scan ]
     permissions:
       id-token: write
       contents: read
