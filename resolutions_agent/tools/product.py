@@ -50,7 +50,7 @@ class ProductInfoResponse(BaseModel):
 
 # API Configuration
 BASE_URL = os.environ.get("PRODUCT_BASE_URL")
-AUTH_HEADER = os.environ.get("PRODUCT_AUTH_HEADER")
+AUTH_HEADER = os.environ.get("IVR_AUTH_HEADER")
 
 def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
     """Get product details by exact internet number/SKU and zipcode for nearby store availability.

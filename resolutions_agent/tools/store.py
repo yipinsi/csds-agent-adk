@@ -94,7 +94,7 @@ class StoreInfo(BaseModel):
 # API Configuration
 STORE_BASE_URL = os.environ.get("STORE_BASE_URL")  # For get_store_by_id
 PRODUCT_BASE_URL = os.environ.get("PRODUCT_BASE_URL")  # For search_stores_by_zipcode
-AUTH_HEADER = os.environ.get("STORE_AUTH_HEADER")
+AUTH_HEADER = os.environ.get("IVR_AUTH_HEADER")
 
 
 def _format_store_search_result(store: StoreSearchResult, prefix: str = "") -> str:
