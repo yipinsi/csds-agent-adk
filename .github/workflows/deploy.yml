@@ -42,17 +42,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Download Wiz CLI v1
         # IMPORTANT: Use the /v1/ URL to get the modern binary
-        run: curl -o wizcli https://wizcli.app.wiz.io/v1/wizcli && chmod +x wizcli
+        run: |
+          curl -o "$RUNNER_TEMP/wizcli" https://wizcli.app.wiz.io/v1/wizcli
+          chmod +x "$RUNNER_TEMP/wizcli"
 
       - name: Authenticate Wiz
-        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+        run: $RUNNER_TEMP/wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
 
       - name: Run Unified Scan
         # v1 syntax: scan dir [path] [flags]
-        run: ./wizcli scan dir .
+        run: $RUNNER_TEMP/wizcli scan dir .
 
   agent-engine-deploy:
     runs-on: one-thd-gcp
@@ -126,4 +130,3 @@ jobs:
       - name: Deploy to Vertex AI Agent Engine
         run: |
           make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1 --set-env-vars='base64:${{ env.VAULT_AGENT_ENV_VARS_B64 }}'"
-          
