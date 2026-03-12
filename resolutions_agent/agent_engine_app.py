@@ -42,15 +42,12 @@ from resolutions_agent.utils.typing import Feedback
 class AgentEngineApp(AdkApp):
     def set_up(self) -> None:
         """Set up logging and tracing for the agent engine app."""
-        # Override to us-central1 for the base class init, then restore
-        # "global" so the google-genai inference client routes to the GSU reservation
-        _saved_location = os.environ.get("GOOGLE_CLOUD_LOCATION")
+        # Override to us-central1 for the base class init, then force global
+        # Note: GOOGLE_CLOUD_LOCATION is reserved by Agent Engine and cannot be
+        # passed as a deploy-time env var, so it must be set here at runtime.
         os.environ["GOOGLE_CLOUD_LOCATION"] = "us-central1"
         super().set_up()
-        if _saved_location is not None:
-            os.environ["GOOGLE_CLOUD_LOCATION"] = _saved_location
-        else:
-            os.environ.pop("GOOGLE_CLOUD_LOCATION", None)
+        os.environ["GOOGLE_CLOUD_LOCATION"] = "global"
         # CRITICAL: Set up TracerProvider FIRST before any instrumentation
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
