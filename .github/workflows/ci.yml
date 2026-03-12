@@ -59,3 +59,36 @@ jobs:
 
       - name: Run tests
         run: uvx pytest
+
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [get-python-versions, ruff-lint-and-format, pytest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: |
+          curl -o "$RUNNER_TEMP/wizcli" https://wizcli.app.wiz.io/v1/wizcli
+          chmod +x "$RUNNER_TEMP/wizcli"
+
+      - name: Authenticate Wiz
+        run: $RUNNER_TEMP/wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: $RUNNER_TEMP/wizcli scan dir .
+
+  agent-adapter-wiz-scan:
+    needs: [get-python-versions, ruff-lint-and-format, pytest]
+    uses: one-thd/paved-road-workflows/.github/workflows/scan-wiz.yaml@v4.5.0
+    with:
+      break-the-build: true
+      dockerfile-path: agent_adapter/Dockerfile
+    secrets:
+      WIZ_ID: ${{ secrets.WIZ_ID }}
+      WIZ_SECRET: ${{ secrets.WIZ_SECRET }}
+      GITHUB_ACTION_TOKEN: ${{ secrets.GITHUB_TOKEN }}

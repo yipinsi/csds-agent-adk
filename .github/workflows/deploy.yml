@@ -36,9 +36,31 @@ jobs:
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
       SNOWQL_CLIENT_SECRET_PR: ${{ secrets.SNOWQL_CLIENT_SECRET_PR }}
 
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [ deploy-approval ]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: |
+          curl -o "$RUNNER_TEMP/wizcli" https://wizcli.app.wiz.io/v1/wizcli
+          chmod +x "$RUNNER_TEMP/wizcli"
+
+      - name: Authenticate Wiz
+        run: $RUNNER_TEMP/wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: $RUNNER_TEMP/wizcli scan dir .
+
   agent-engine-deploy:
     runs-on: one-thd-gcp
-    needs: [ deploy-approval ]
+    needs: [ deploy-approval, resolutions-agent-wiz-scan ]
     permissions:
       id-token: write
       contents: read
@@ -76,7 +98,7 @@ jobs:
             method: jwt
             exportEnv: true
             secrets: |
-                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env }} | VAULT_AGENT_ENV_VARS_B64;
+                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env || 'dv' }} | VAULT_AGENT_ENV_VARS_B64;
 
       - name: Checkout code
         uses: actions/checkout@v4
@@ -108,4 +130,3 @@ jobs:
       - name: Deploy to Vertex AI Agent Engine
         run: |
           make backend ARGS="--project=${{ env.PROJECT_NUMBER }} --location=us-central1 --set-env-vars='base64:${{ env.VAULT_AGENT_ENV_VARS_B64 }}'"
-          

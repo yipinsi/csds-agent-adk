@@ -60,3 +60,25 @@ jobs:
 
       - name: Run integration tests
         run: uv run pytest tests/integration
+
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [ test ]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: |
+          curl -o "$RUNNER_TEMP/wizcli" https://wizcli.app.wiz.io/v1/wizcli
+          chmod +x "$RUNNER_TEMP/wizcli"
+
+      - name: Authenticate Wiz
+        run: $RUNNER_TEMP/wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: $RUNNER_TEMP/wizcli scan dir .
