@@ -28,13 +28,31 @@ concurrency:
 
 jobs:
   deploy-approval:
-    uses: one-thd/autobot-ci-cd/.github/workflows/step_validate_cr.yml@master
+    uses: one-thd/thdivr-toolkit/.github/workflows/step_validate_cr.yml@master
     with:
       cr-number: ${{ inputs.cr_number }}
-      environment: ${{ inputs.env == 'pr' && 'prod' || inputs.env }}
+      environment: ${{ inputs.env }}
     secrets:
-      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
-      GH_PRIVATE_KEY: ${{ secrets.GH_PRIVATE_KEY }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      SNOWQL_CLIENT_SECRET_PR: ${{ secrets.SNOWQL_CLIENT_SECRET_PR }}
+
+  resolutions-agent-wiz-scan:
+    runs-on: ubuntu-latest
+    needs: [ deploy-approval ]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Wiz CLI v1
+        # IMPORTANT: Use the /v1/ URL to get the modern binary
+        run: curl -o wizcli https://wizcli.app.wiz.io/v1/wizcli && chmod +x wizcli
+
+      - name: Authenticate Wiz
+        run: ./wizcli auth --id ${{ secrets.WIZ_ID }} --secret ${{ secrets.WIZ_SECRET }}
+
+      - name: Run Unified Scan
+        # v1 syntax: scan dir [path] [flags]
+        run: ./wizcli scan dir .
 
   resolutions-agent-wiz-scan:
     runs-on: ubuntu-latest
@@ -98,7 +116,7 @@ jobs:
             method: jwt
             exportEnv: true
             secrets: |
-                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env }} | VAULT_AGENT_ENV_VARS_B64;
+                kvv2/data/ccxchatbot-093215/mrt-agent-env ${{ inputs.env || 'dv' }} | VAULT_AGENT_ENV_VARS_B64;
 
       - name: Checkout code
         uses: actions/checkout@v4
