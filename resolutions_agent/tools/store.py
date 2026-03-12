@@ -94,13 +94,7 @@ class StoreInfo(BaseModel):
 # API Configuration
 STORE_BASE_URL = os.environ.get("STORE_BASE_URL")  # For get_store_by_id
 PRODUCT_BASE_URL = os.environ.get("PRODUCT_BASE_URL")  # For search_stores_by_zipcode
-AUTH_HEADER = os.environ.get("STORE_AUTH_HEADER")
-
-# Product client configuration for OAuth (used by search_stores_by_zipcode)
-CLIENT_ID = os.environ.get("PRODUCT_CLIENT_ID")
-CLIENT_SECRET = os.environ.get("PRODUCT_CLIENT_SECRET")
-TOKEN_URL = os.environ.get("PRODUCT_TOKEN_URL")
-SCOPE = os.environ.get("PRODUCT_SCOPE")
+AUTH_HEADER = os.environ.get("IVR_AUTH_HEADER")
 
 
 def _format_store_search_result(store: StoreSearchResult, prefix: str = "") -> str:
@@ -250,19 +244,6 @@ def get_store_by_id(store_id: str, tool_context: ToolContext) -> dict:
             "message": f"Unable to retrieve store information"
         }
 
-
-def _get_product_client_config() -> ClientConfig:
-    """Factory function to create product client configuration."""
-    if not all([CLIENT_ID, CLIENT_SECRET, TOKEN_URL, SCOPE]):
-        raise ValueError("Product API configuration missing. Required: PRODUCT_CLIENT_ID, PRODUCT_CLIENT_SECRET, PRODUCT_TOKEN_URL, PRODUCT_SCOPE")
-    return ClientConfig(
-        client_id=CLIENT_ID,
-        client_secret=CLIENT_SECRET,
-        scopes=[SCOPE],
-        token_url=TOKEN_URL
-    )
-
-@authenticated('product_client', config_factory=_get_product_client_config)
 def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4, tool_context: ToolContext = None, **kwargs) -> dict:
     """Find nearby stores by zipcode. Returns nearest stores sorted by distance (closest first).
 
@@ -279,7 +260,6 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
         Store count, names, IDs (ordered by distance - first is nearest).
     """
     logger.info(f"Searching for stores near zipcode: {zipcode}, radius: {radius} miles, pageSize: {page_size}")
-    auth_headers = kwargs.get('auth_headers', {})
 
     try:
         # Extract session ID using defensive pattern to handle ADK API changes
@@ -299,7 +279,10 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
                 "radius": radius,
                 "pageSize": page_size
             },
-            headers={**auth_headers, "sessionId": session_id},
+            headers={
+                "Authorization": f"Basic {AUTH_HEADER}",
+                "sessionId": session_id
+            },
             timeout=15
         )
         response.raise_for_status()

@@ -50,23 +50,8 @@ class ProductInfoResponse(BaseModel):
 
 # API Configuration
 BASE_URL = os.environ.get("PRODUCT_BASE_URL")
-CLIENT_ID = os.environ.get("PRODUCT_CLIENT_ID")
-CLIENT_SECRET = os.environ.get("PRODUCT_CLIENT_SECRET")
-TOKEN_URL = os.environ.get("PRODUCT_TOKEN_URL")
-SCOPE = os.environ.get("PRODUCT_SCOPE")
+AUTH_HEADER = os.environ.get("IVR_AUTH_HEADER")
 
-def _get_product_client_config() -> ClientConfig:
-    """Factory function to create product client configuration."""
-    if not all([CLIENT_ID, CLIENT_SECRET, TOKEN_URL, SCOPE]):
-        raise ValueError("Product API configuration missing. Required: PRODUCT_CLIENT_ID, PRODUCT_CLIENT_SECRET, PRODUCT_TOKEN_URL, PRODUCT_SCOPE")
-    return ClientConfig(
-        client_id=CLIENT_ID,
-        client_secret=CLIENT_SECRET,
-        scopes=[SCOPE],
-        token_url=TOKEN_URL
-    )
-
-@authenticated('product_client', config_factory=_get_product_client_config)
 def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, **kwargs) -> dict:
     """Get product details by exact internet number/SKU and zipcode for nearby store availability.
 
@@ -90,7 +75,6 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
         
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
-    auth_headers = kwargs.get('auth_headers', {})
     # Extract session ID using defensive pattern to handle ADK API changes
     session_id = 'default-session'
     invocation_context = getattr(tool_context, '_invocation_context', None) or getattr(
@@ -105,7 +89,10 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
         response = requests.get(
             f"{BASE_URL}/api/v1/product/{product_id}",
             params={"zipCode": zipcode},
-            headers={**auth_headers, "sessionId": session_id},
+            headers={
+                "sessionId": session_id,
+                "Authorization": f"Basic {AUTH_HEADER}"
+            },
             timeout=15
         )
         response.raise_for_status()
@@ -239,8 +226,6 @@ class ProductSearchResponse(BaseModel):
     request_id: Optional[str] = Field(None, alias="requestId", description="Request ID")
     status: Optional[int] = Field(None, description="Response status code")
 
-
-@authenticated('product_client', config_factory=_get_product_client_config)
 def search_products_by_name(product_query: str, store_id: str, tool_context: ToolContext, **kwargs) -> dict:
     """Search products by keyword/name/brand at a store. Primary search tool.
 
@@ -277,8 +262,7 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     # safe='' ensures all reserved characters (/, #, ?, &, %, +, \, etc.) are url-safe
     product_query = quote(product_query, safe='')
 
-    logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")
-    auth_headers = kwargs.get('auth_headers', {})
+    logger.info(f"Searching products by name: query='{product_query}', store_id={store_id}")    
 
     # Extract session ID using defensive pattern
     session_id = 'default-session'
@@ -294,7 +278,10 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
         response = requests.get(
             f"{BASE_URL}/api/v2/products/search/{product_query}",
             params={"storeId": store_id},
-            headers={**auth_headers, "sessionId": session_id},
+            headers={
+                "sessionId": session_id,
+                "Authorization": f"Basic {AUTH_HEADER}"
+            },
             timeout=15
         )
         response.raise_for_status()

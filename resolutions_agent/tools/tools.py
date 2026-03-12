@@ -8,7 +8,7 @@ for stateful memory management instead of relying on LLM JSON parsing.
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Dict
 
