@@ -1,0 +1,320 @@
+openapi: 3.0.1
+info:
+  title: Order Return API
+  description: API to get aggregated order details for creating a return
+  version: 1.0.0
+
+servers:
+  - url: https://home-returns-api-q2-ext.service.homedepot.dev
+
+paths:
+  /returnsapi/returns/aggeregate-orderdetails/{orderId}:
+    get:
+      summary: Get aggregated order details for return creation
+      operationId: getAggregateOrderDetailsForCreateReturn
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: Order ID for which to retrieve return-eligible details
+          schema:
+            type: string
+        - name: Cookie
+          in: header
+          required: true
+          description: >
+            Simulated cookies as a header. 
+            Example: "x-thd-identity=testuser; USER_LDAP_ID=testuser"
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Aggregated order details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnOrderView'
+        '400':
+          description: Bad Request
+        '500':
+          description: Internal Server Error
+
+components:
+  schemas:
+    ReturnOrderView:
+      type: object
+      properties:
+        orderId:
+          type: string
+        extnOrderVersionId:
+          type: string
+        primaryOrderId:
+          type: string
+        orderDate:
+          type: string
+        sellerOrganizationCode:
+          type: string
+        customerName:
+          type: string
+        customerEmail:
+          type: string
+        customerPhone:
+          type: string
+        customerId:
+          type: string
+        googleExpressOrder:
+          type: string
+        plccCardExists:
+          type: boolean
+        gcTenderExists:
+          type: boolean
+        loggedInAgentSupervisor:
+          type: boolean
+        orderUpSTH:
+          type: boolean
+        orderUpBOSS:
+          type: boolean
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        orderLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLine'
+        customerAddressList:
+          type: array
+          items:
+            $ref: '#/components/schemas/Address'
+        returnReasonCodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReasonCode'
+        paymentMethods:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentMethod'
+        chargeTransactionDetails:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargeTransactionDetail'
+        tenderList:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tender'
+
+    Address:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        addressLine3:
+          type: string
+        addressLine4:
+          type: string
+        addressLine5:
+          type: string
+        addressLine6:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        zipCode:
+          type: string
+        infoKey:
+          type: string
+        taxGeoCode:
+          type: string
+        personId:
+          type: string
+
+    OrderLine:
+      type: object
+      properties:
+        itemId:
+          type: integer
+        description:
+          type: string
+        orderLineNumber:
+          type: integer
+        originalOrderedQty:
+          type: integer
+        orderedQty:
+          type: integer
+        returnQty:
+          type: integer
+        returnableQty:
+          type: integer
+        productClass:
+          type: string
+        itemWeight:
+          type: string
+        poNumber:
+          type: string
+        vendorName:
+          type: string
+        manufacturerName:
+          type: string
+        modelNumber:
+          type: string
+        internetNumber:
+          type: integer
+        extnUPCCode:
+          type: string
+        extnDepartment:
+          type: string
+        extnClass:
+          type: string
+        extnSubClass:
+          type: string
+        extnMVendorNo:
+          type: string
+        extnOrderCreateLocationType:
+          type: string
+        extnOMSID:
+          type: string
+        scac:
+          type: string
+        carrier:
+          type: string
+        unitCost:
+          type: number
+        returnEligible:
+          type: boolean
+        gcTenderAvailable:
+          type: boolean
+        safetyRecallFlag:
+          type: string
+        dfcSourced:
+          type: boolean
+        returnWindowElapseDays:
+          type: integer
+        policyWindowDays:
+          type: integer
+        supervisorOverride:
+          type: boolean
+        derivedFulfillmentType:
+          type: string
+        shipNode:
+          type: string
+        extnSkuCode:
+          type: string
+        refundInformation:
+          $ref: '#/components/schemas/RefundInformation'
+        linePriceInfo:
+          $ref: '#/components/schemas/LinePriceInfo'
+        lineOverallTotals:
+          $ref: '#/components/schemas/LineOverallTotals'
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+        merchandiseVendorInfo:
+          $ref: '#/components/schemas/MerchandiseVendorInfo'
+        orderLineKey:
+          type: string
+
+    RefundInformation:
+      type: object
+      properties:
+        unitPrice:
+          type: number
+        merchandiseTotal:
+          type: number
+        estSalesTax:
+          type: number
+        shippingCost:
+          type: number
+        estShippingTax:
+          type: number
+        estRefundTotal:
+          type: number
+
+    LinePriceInfo:
+      type: object
+      properties:
+        unitPrice:
+          type: number
+        salesTax:
+          type: number
+        shippingCost:
+          type: number
+        originalShippingCost:
+          type: number
+        shippingTax:
+          type: number
+
+    LineOverallTotals:
+      type: object
+      properties:
+        lineTotal:
+          type: number
+
+    MerchandiseVendorInfo:
+      type: object
+      properties:
+        merchandiseVendorNumber:
+          type: integer
+        merchandiseDepartmentNumber:
+          type: integer
+        merchandisingVendorName:
+          type: string
+        currentCostAmount:
+          type: number
+        merchandiseVendorPartNumber:
+          type: string
+        longMerchandisingVendorName:
+          type: string
+
+    ReasonCode:
+      type: object
+      properties:
+        reasonCode:
+          type: string
+        reasonCodeDesc:
+          type: string
+
+    PaymentMethod:
+      type: object
+      properties:
+        displayCreditCardNo:
+          type: string
+        creditCardType:
+          type: string
+        paymentType:
+          type: string
+        paymentKey:
+          type: string
+        totalCharged:
+          type: number
+        maxChargeLimit:
+          type: number
+
+    ChargeTransactionDetail:
+      type: object
+      properties:
+        orderLineNumber:
+          type: string
+        receiptNumber:
+          type: string
+        creditAmount:
+          type: number
+        paymentKey:
+          type: string
+
+    Tender:
+      type: object
+      properties:
+        tenderType:
+          type: string
+        amount:
+          type: number
+        primaryAccountNumber:
+          type: string
+        giftCardNumber:
+          type: string

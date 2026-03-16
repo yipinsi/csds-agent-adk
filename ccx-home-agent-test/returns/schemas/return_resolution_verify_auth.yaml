@@ -1,0 +1,391 @@
+openapi: 3.0.0
+info:
+  title: Home Depot Returns API - /returnsapi/returns/return-resolution-verify-auth
+  version: 1.0.0
+  description: API for verifying return resolution authorization
+servers:
+  - url: 'https://home-returns-api-q2-ext.service.homedepot.dev'
+paths:
+  /returnsapi/returns/return-resolution-verify-auth:
+    post:
+      summary: Verifies return resolution authorization
+      operationId: returnResolutionVerifyAuth
+      requestBody:
+        description: Request body for verifying return resolution authorization
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnResolutionVerifyAuthRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnResolutionVerifyAuthResponse'
+        '400':
+          description: Bad Request
+        '500':
+          description: Internal Server Error
+components:
+  schemas:
+    ReturnResolutionVerifyAuthRequest:
+      type: object
+      properties:
+        returnResolutionRequestList:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReturnResolutionRequest'
+        verifyAuthRequest:
+          $ref: '#/components/schemas/VerifyAuthRequest'
+        orderIds:
+          type: array
+          items:
+            type: string
+        agentId:
+          type: string
+        applicationName:
+          type: string
+    ReturnResolutionRequest:
+      type: object
+      properties:
+        lineNumber:
+          type: integer
+        derivedFulfillmentType:
+          type: string
+        itemWeight:
+          type: string
+        returnQuantity:
+          type: integer
+        safetyRecallFlag:
+          type: string
+        merchUnitCost:
+          type: number
+        unitCost:
+          type: integer
+        carrier:
+          type: string
+        scac:
+          type: string
+        merchandiseVendorNumber:
+          type: integer
+        departmentNumber:
+          type: string
+        classNumber:
+          type: string
+        subclassNumber:
+          type: string
+        rtvReasonCode:
+          type: string
+        stateCode:
+          type: string
+        countryCode:
+          type: string
+        merchandiseTypeCode:
+          type: string
+        itemCost:
+          type: number
+        storeNumber:
+          type: string
+        rlcEligibleFlag:
+          type: string
+        skuNumber:
+          type: string
+        upc:
+          type: string
+        systemId:
+          type: string
+        isOnlineItem:
+          type: string
+        protectionPlanSku:
+          type: boolean
+        mvendorName:
+          type: string
+        mvendorPartNbr:
+          type: string
+        extnDFCSourced:
+          type: string
+        dfSourceFlag:
+          type: string
+    VerifyAuthRequest:
+      type: object
+      properties:
+        agentId:
+          type: string
+        requestType:
+          type: string
+        orderId:
+          type: string
+        orderDate:
+          type: string
+          format: date-time
+        customerId:
+          type: string
+        paymentMethods:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentMethod'
+        chargeTransactionDetails:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargeTransactionDetail'
+        orderLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLine'
+    PaymentMethod:
+      type: object
+      properties:
+        paymentType:
+          type: string
+        displayCreditCardNo:
+          type: string
+        creditCardType:
+          type: string
+        paymentKey:
+          type: string
+        totalCharged:
+          type: number
+        maxChargeLimit:
+          type: number
+    ChargeTransactionDetail:
+      type: object
+      properties:
+        orderLineNumber:
+          type: string
+        receiptNumber:
+          type: string
+        paymentKey:
+          type: string
+        creditAmount:
+          type: number
+    OrderLine:
+      type: object
+      properties:
+        lineNumber:
+          type: integer
+        returnQty:
+          type: integer
+        extnSkuCode:
+          type: string
+        unitPrice:
+          type: number
+        listPrice:
+          type: number
+        salesTax:
+          type: number
+        shippingCost:
+          type: integer
+        shippingTax:
+          type: integer
+        originalShippingCost:
+          type: integer
+        safetyRecallFlag:
+          type: string
+        returnReasonDesc:
+          type: string
+        shippingAddress:
+          $ref: '#/components/schemas/ShippingAddress'
+    ShippingAddress:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        addressLine1:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        zipCode:
+          type: string
+    ReturnResolutionVerifyAuthResponse:
+      type: object
+      properties:
+        resolutionResponses:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolutionResponseWrapper'
+        verifyAuthResponse:
+          $ref: '#/components/schemas/VerifyAuthResponse'
+        addNotesApiResponse:
+          nullable: true
+    ResolutionResponseWrapper:
+      type: object
+      properties:
+        resolutionResponse:
+          $ref: '#/components/schemas/ResolutionResponse'
+        lineNumber:
+          type: integer
+        hazmat:
+          type: boolean
+        itemWeight:
+          type: number
+        lineWeight:
+          type: number
+        refundTrigger:
+          type: string
+        shippingRestrictions:
+          type: string
+        infoNeeded:
+          type: boolean
+        escalationNeeded:
+          type: boolean
+        earlyRefundPostReturn:
+          type: boolean
+        carrier:
+          type: string
+        scac:
+          type: string
+        derivedFulfillmentType:
+          type: string
+        showReturnPackageSection:
+          type: boolean
+        showCustomerDropoff:
+          type: boolean
+        shouldDoShipping:
+          type: boolean
+        shippingServiceDestroyFlag:
+          type: boolean
+    ResolutionResponse:
+      type: object
+      properties:
+        lineNumber:
+          type: integer
+        clientSequenceId:
+          type: integer
+        policyContactDetails:
+          $ref: '#/components/schemas/PolicyContactDetails'
+        shipToAddress:
+          $ref: '#/components/schemas/ShipToAddress'
+        disposition:
+          $ref: '#/components/schemas/Disposition'
+        hazmatCodes:
+          type: string
+        tokenId:
+          type: string
+        trustedCheckInFlg:
+          type: string
+    PolicyContactDetails:
+      type: object
+      properties:
+        contactName:
+          type: string
+        emailAddress:
+          type: string
+          format: email
+        address:
+          $ref: '#/components/schemas/ContactAddress'
+        fax:
+          $ref: '#/components/schemas/ContactFax'
+        phone:
+          $ref: '#/components/schemas/ContactPhone'
+    ContactAddress:
+      type: object
+      properties:
+        addressId:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        addressLine3:
+          type: string
+        addressLine4:
+          type: string
+        addressLine5:
+          type: string
+        city:
+          type: string
+        stateCode:
+          type: string
+        postalCode:
+          type: string
+        county:
+          type: string
+        countryCode:
+          type: string
+    ContactFax:
+      type: object
+      properties:
+        faxAreaCode:
+          type: string
+        faxCountryCode:
+          type: string
+        faxExtension:
+          type: string
+        faxLocalNumber:
+          type: string
+        faxPin:
+          type: string
+    ContactPhone:
+      type: object
+      properties:
+        phnAreaCode:
+          type: string
+        phnCountryCode:
+          type: string
+        phnExtension:
+          type: string
+        phnLocalNumber:
+          type: string
+        phnPin:
+          type: string
+    ShipToAddress:
+      type: object
+      properties:
+        shipToName:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        stateCode:
+          type: string
+        postalCode:
+          type: string
+        county:
+          type: string
+        countryCode:
+          type: string
+        phoneNumber:
+          $ref: '#/components/schemas/PhoneNumber'
+    PhoneNumber:
+      type: object
+      properties:
+        areaCode:
+          type: string
+        phoneNumber:
+          type: string
+    Disposition:
+      type: object
+      properties:
+        dispositionText:
+          type: string
+        dispositionCd:
+          type: integer
+        policyId:
+          type: integer
+    VerifyAuthResponse:
+      type: object
+      properties:
+        authTransactionId:
+          type: string
+        authorizationId:
+          nullable: true
+        action:
+          nullable: true
+        consumerMessage:
+          nullable: true
+        itemAuthorizationList:
+          nullable: true
+          type: array
+          items:
+            type: string

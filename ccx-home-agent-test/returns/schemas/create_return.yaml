@@ -1,0 +1,243 @@
+openapi: 3.0.1
+info:
+  title: Home Depot Returns API - /returnsapi/returns/create-return
+  version: 1.0.0
+  description: API to create a return
+servers:
+  - url: https://home-returns-api-q2-ext.service.homedepot.dev
+paths:
+  /returnsapi/returns/create-return:
+    post:
+      summary: Creates a return for a given order
+      operationId: createReturn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReturnRequest'
+      responses:
+        '200':
+          description: Successful return creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateReturnResponse'
+        '400':
+          description: Bad Request
+        '500':
+          description: Internal Server Error
+components:
+  schemas:
+    CreateReturnRequest:
+      type: object
+      properties:
+        orderId:
+          type: string
+        orderVersionId:
+          type: string
+        sellerOrganizationCode:
+          type: string
+        systemRefence:
+          type: string
+        agentId:
+          type: string
+        googleExpressOrder:
+          type: string
+        shipNode:
+          type: string
+        notes:
+          type: string
+        pickupOrDropOffOrDestoryForCredit:
+          type: string
+        alternativeEmail:
+          type: string
+        alternativePhone:
+          type: string
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        orderLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateOrderLine'
+        verifyRequest:
+          $ref: '#/components/schemas/VerifyRequest'
+        textOptIn:
+          type: string
+    Address:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+          nullable: true
+        addressLine3:
+          type: string
+        addressLine4:
+          type: string
+        addressLine5:
+          type: string
+        addressLine6:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        zipCode:
+          type: string
+        emailID:
+          type: string
+        alternateEmailID:
+          type: string
+        mobilePhone:
+          type: string
+        adressID:
+          type: string
+        personID:
+          type: string
+        taxGeoCode:
+          type: string
+    CreateOrderLine:
+      type: object
+      properties:
+        lineNumber:
+          type: integer
+        returnQty:
+          type: integer
+        extnSkuCode:
+          type: string
+        returnReasonCode:
+          type: string
+        itemDescription:
+          type: string
+        systemNotes:
+          type: string
+        rtvPolicyId:
+          type: integer
+        rtvPolicyName:
+          type: string
+        lineReturnInfo:
+          $ref: '#/components/schemas/LineReturnInfo'
+        unitPrice:
+          type: number
+        shippingCost:
+          type: number
+        estSalesTax:
+          type: number
+        estShippingTax:
+          type: number
+        vendorAddress:
+          $ref: '#/components/schemas/Address'
+        pickupOrDropOff:
+          type: string
+        tenderType:
+          type: string
+        storeCreditType:
+          type: string
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+        physicalGiftCardAddress:
+          type: object
+        vendorName:
+          type: string
+        rma:
+          type: string
+        carrier:
+          type: string
+        weight:
+          type: string
+        destroy:
+          type: string
+        shippingServiceDestroyFlag:
+          type: string
+        shouldDoShipping:
+          type: boolean
+    LineReturnInfo:
+      type: object
+      properties:
+        state:
+          type: string
+        earlyRefundPreReturn:
+          type: string
+        earlyRefundPostReturn:
+          type: string
+        refundType:
+          type: string
+        chargeReturnFreightFee:
+          type: string
+        refundOriginalShipping:
+          type: string
+        isHazmatFlag:
+          type: string
+        returnDispCode:
+          type: integer
+        rtvTokenID:
+          type: string
+        storeCreditType:
+          type: string
+        fulfillmentFailure:
+          type: string
+        infoNeededWL:
+          type: string
+        escalationNeededWL:
+          type: string
+        wlReasonDesc:
+          type: string
+        numberOfBoxes:
+          type: integer
+        popRequired:
+          type: string
+        trustedCheckInReq:
+          type: string
+    VerifyRequest:
+      type: object
+      properties:
+        agentId:
+          type: string
+        requestType:
+          type: string
+        authTransactionId:
+          type: string
+    CreateReturnResponse:
+      type: object
+      properties:
+        message:
+          nullable: true
+        messageFromService:
+          nullable: true
+        description:
+          type: string
+        extnReturnOrderReference:
+          type: string
+        infoNeeded:
+          type: string
+        escalationNeeded:
+          type: string
+        orderLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReturnOrderLine'
+        Status:
+          type: string
+    ReturnOrderLine:
+      type: object
+      properties:
+        lineNumber:
+          type: string
+        carrier:
+          type: string
+        trackingNumber:
+          type: string
+        shippingServiceErrorMessage:
+          nullable: true
+        pickOrDropOff:
+          type: string
+        vendorAddress:
+          $ref: '#/components/schemas/Address'
