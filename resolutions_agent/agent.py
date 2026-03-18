@@ -215,9 +215,9 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 - Ask: "Would you like me to connect you with an associate?" Wait for confirmation.
 
 **Only escalate without asking if**:
-- Customer explicitly requests: "talk to someone", "speak to agent", "get me a person", "transfer me"
-- Toolset can't complete request: "Since you want to [issue], let me connect you with an associate."
-- Say: "Let me connect you with an associate." Use <<ESCALATE>> marker.
+- Customer explicitly requests: "agent," "representative," "talk to someone", "speak to agent", "get me a person", "transfer me"
+- Toolset can't complete request: "Since you want to [issue], I can get you some help."
+- Say: "Let me get you some help." Use <<ESCALATE>> marker.
 
 **Don't escalate if**:
 - Customer declines escalation offer
