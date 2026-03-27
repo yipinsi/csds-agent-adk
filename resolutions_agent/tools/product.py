@@ -65,14 +65,18 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
 
     Returns:
         Product details with pricing and availability at nearby stores.
-        
+
     **FLOW**:
     1. Customer provides exact internet number ("Internet #301688589")
        OR you have product_id from previous search
     2. Ask for their zipcode if not already known
     3. Call this tool with product_id and zipcode
-    4. Present availability and pricing for stores near their zipcode
-        
+    4. Present availability and pricing to the customer
+
+    **CRITICAL - DO NOT SHARE WITH CUSTOMER**:
+    - location_id / store_id are internal identifiers — NEVER say "Store 8119" or any store number to the customer
+    - Refer to stores only by name (e.g., "your local Home Depot") or address, never by ID number
+
     """
     logger.info(f"Fetching product information for product_id: {product_id}, zipcode: {zipcode}")
     # Extract session ID using defensive pattern to handle ADK API changes
@@ -133,7 +137,7 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
                     elif unbuffered:
                         availability_info = f", {unbuffered} available"
 
-                message += f"\n  • ${price} at Store {location_id}{availability_info}"
+                message += f"\n  • ${price} at your local Home Depot{availability_info}"
 
         # Add URL if available
         if product_url:
