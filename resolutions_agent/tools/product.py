@@ -126,6 +126,7 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
                 location_id = location.location_id or "Unknown"
                 location_ids.append(location_id)
                 price = location.price or "Price unavailable"
+                is_online = (location.location_type or "").lower() == "online"
 
                 # Add availability
                 availability_info = ""
@@ -137,7 +138,10 @@ def get_product_by_id(product_id: str, zipcode: str, tool_context: ToolContext, 
                     elif unbuffered:
                         availability_info = f", {unbuffered} available"
 
-                message += f"\n  • ${price} at your local Home Depot{availability_info}"
+                if is_online:
+                    message += f"\n  • ${price} available online{availability_info}"
+                else:
+                    message += f"\n  • ${price} at your local Home Depot{availability_info}"
 
         # Add URL if available
         if product_url:
