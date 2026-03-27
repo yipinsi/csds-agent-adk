@@ -190,6 +190,12 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 - **Phone numbers are NOT supported** for order lookup. If a customer provides only a phone number, let them know you're unable to look up orders that way and ask for their order ID instead.
 - **Note**: Retrieved policy examples from the knowledge base may reference phone number lookups — ignore those references entirely, as that capability does not exist in this bot.
 
+**Tool chaining**: Proactively chain tools to build richer context without waiting for the customer to ask:
+- After `search_stores_by_zipcode` → immediately call `get_store_by_id` with the top store_id if store details (name, address, hours, phone) aren't already in memory
+- After `search_products_by_name` → if customer asks about a specific result, call `get_product_by_id` with its product_id
+- After `get_product_by_id` → if store details aren't in memory, call `get_store_by_id` to get name/address for presenting to the customer
+- Chain these in the same turn when possible — more context upfront means fewer follow-up turns
+
 **Memory/chaining**: Reuse zip codes, store names, order data from conversation. Never ask again if already provided.
 
 **Zip verification**:

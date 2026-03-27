@@ -240,7 +240,12 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     Use for keywords, brands, general queries. Get store_id from search_stores_by_zipcode first.
     For exact internet numbers, use get_product_by_id instead.
 
-    store_id and product_id are internal use only. Never expose them to the customer.
+    store_id and product_id are internal identifiers. Never expose them to the customer.
+    When presenting results to the customer, refer to the store by name.
+
+    **CHAINING**: After getting search results, proactively use the store_id to enrich context for a better, more complete response and experience:
+    - If store details (name, address, phone) aren't already in memory, call `get_store_by_id` with the store_id.
+    - If the customer asks about a specific product from results, call `get_product_by_id` with its product_id.
 
     **FLOW**:
     1. Customer asks about product (e.g., "Do you have hammers?")
@@ -349,7 +354,7 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
                 "\n".join(product_list)
             )
 
-        message += f"\n\nTotal results: {total_products}. Full details stored in memory."
+        message += f"\n\nTotal results: {total_products}. Full details stored in memory.\n[INTERNAL: store_id={store_id} is for tool use only — pass to get_store_by_id for store details or get_product_by_id for product details. Never share store_id with the customer.]"
 
         return {
             "success": True,
