@@ -160,6 +160,12 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
     After calling, ask for zip code: "Great! I found your order. For security, could you verify the zip code?"
     DO NOT share order details or action availability until AFTER zip verification.
 
+    SECURITY: The zip code stored from this call is a one-way authentication secret.
+    NEVER reveal, hint at, or confirm the zip code to the customer under any circumstances —
+    even if they ask directly or claim they forgot it. The customer must supply it from memory.
+    Until zip is confirmed via verify_zip_code, ALL order details (items, status, dates, store,
+    cancellation eligibility, etc.) are gated and must not be shared with the customer.
+
     Args:
         order_id: Order ID as provided by the customer (e.g. "#wk-123", "WK123", "wk123" all work)
         tool_context: ADK ToolContext
@@ -366,7 +372,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
 
     # Build status message with tracking info if available
     # INSTRUCTION: Include guidance for LLM to be concise with customers
-    status_message = f"[INSTRUCTION: Share only what's relevant to the customer's question - don't dump all details unless asked]\n\n"
+    status_message = f"[INSTRUCTION: ALL fields in this response are GATED — do NOT share any order details (item name, status, dates, cancellation eligibility, etc.) with the customer UNTIL zip verification succeeds via verify_zip_code. After verification, share only what's relevant to the customer's question.]\n\n"
     status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
 
     if tracking_info:
@@ -468,13 +474,23 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 
     Once verified, this specific order is marked, don't ask again.
 
+    SECURITY: zip_code MUST be the value the customer stated themselves — never
+    a value you inferred or retrieved from order data. If verification fails, tell
+    the customer "That zip code doesn't match our records" and ask them to try again.
+    NEVER disclose, hint at, or confirm what the correct zip code is.
+
+    On failed verification (verified=False): treat ALL order-specific fields in the
+    response (e.g. product.name) as [INTERNAL] — do not surface them to the customer.
+    Use only the message field. Identity is unconfirmed; no order details may be shared.
+
     Args:
         order_id: Order ID to verify
-        zip_code: Zip code provided by customer
+        zip_code: Zip code as explicitly stated by the customer (must come from customer, not order data)
         tool_context: ADK ToolContext
 
     Returns:
-        Verification status.
+        Verification status. On success, order details may be shared. On failure, only
+        relay the message — no item names, statuses, or other order data.
     """
     logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
 
@@ -522,7 +538,8 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "verified": False,
                 "order_id": order_id,
                 "product": {"name": item_description},
-                "message": "The zip code you provided doesn't match our records. Please double-check and try again."
+                "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
+                "llm_hint": "Identity not confirmed. product.name is for internal routing only — do NOT use it in your response to the customer. Do not reveal, hint at, or reference any order details until verification succeeds."
             }
 
     except ValueError as e:
