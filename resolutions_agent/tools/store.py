@@ -324,6 +324,7 @@ def search_stores_by_zipcode(zipcode: str, radius: int = 100, page_size: int = 4
         # Join all store messages
         message = "\n\n".join(store_messages)
         message += "\n\nFull store details stored in memory."
+        message += f"\n[INTERNAL: store_ids={store_ids} are for tool use only — pass to search_products_by_name or get_store_by_id for richer context. Never share store_ids with the customer.]"
 
         return {
             "success": True,
