@@ -195,8 +195,14 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         if tracking_info:
             logger.info(f"Stored {len(tracking_info)} tracking records for order {order_id}")
 
-        # Return summary to LLM
-        return order_summary
+        # Return only a safe generic acknowledgment — all order details are gated behind zip verification.
+        # The rich order_details string is stored in session state and surfaced by verify_zip_code on success.
+        return {
+            "order_id": order_id,
+            "found": True,
+            "zip_verified": False,
+            "message": "Order found. Ask the customer to verify their zip code before sharing any details: 'For security, could you verify the zip code on that order?'",
+        }
 
     except Exception as e:
         logger.error(f"Error checking order status for {order_id}: {e}")
@@ -227,7 +233,8 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
-        "tracking_info": order_summary.get("tracking_info", [])  # Store rich tracking data
+        "tracking_info": order_summary.get("tracking_info", []),
+        "order_details": order_summary.get("order_details", ""),  # Rich details, gated until zip verified
     }
     session_like.state["orders"] = orders
 
@@ -370,10 +377,8 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     # Fallback: title-case the raw value if not in map (e.g. "SOME_NEW_STATUS" → "Some New Status")
     item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
 
-    # Build status message with tracking info if available
-    # INSTRUCTION: Include guidance for LLM to be concise with customers
-    status_message = f"[INSTRUCTION: ALL fields in this response are GATED — do NOT share any order details (item name, status, dates, cancellation eligibility, etc.) with the customer UNTIL zip verification succeeds via verify_zip_code. After verification, share only what's relevant to the customer's question.]\n\n"
-    status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
+    # Build rich order details — stored in session, only surfaced after zip verification
+    status_message = f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
 
     if tracking_info:
         # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs
@@ -427,22 +432,23 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     if escalation_risk:
         status_message += "\n⚠️ NOTE: This order is flagged for escalation risk."
 
-    status_message += "\n\nFull order details stored in memory. Share selectively based on customer need."
+    status_message += "\n\nShare selectively based on customer need."
 
     return {
+        # Internal fields — stored in session state, not exposed to LLM directly
         "order_id": order_id,
         "order_date": order_date,
-        "order_date_friendly": order_date_friendly,  # For confirmation recaps
+        "order_date_friendly": order_date_friendly,
         "status": item_status,
-        "all_statuses": item_statuses,  # Track all line item statuses
+        "all_statuses": item_statuses,
         "has_mixed_statuses": has_mixed_statuses,
         "description": item_description,
-        "items": item_descriptions,  # All individual items for multi-line orders
+        "items": item_descriptions,
         "item_count": len(item_descriptions),
-        "zip_code": zip_code,  # Extracted from delivery address (None if not available)
-        "escalation_risk": escalation_risk,  # Escalation flag
-        "tracking_info": tracking_info,  # Tracking details (delivery_tracker_tabs or tracker_tabs)
-        "has_tracking": len(tracking_info) > 0,  # Flag for LLM
+        "zip_code": zip_code,
+        "escalation_risk": escalation_risk,
+        "tracking_info": tracking_info,
+        "has_tracking": len(tracking_info) > 0,
         "remorse_period": {
             "in_remorse_period": in_remorse_period,
             "minutes_left": remorse_minutes_left,
@@ -450,7 +456,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         },
         "can_cancel": can_cancel,
         "can_return": can_return,
-        "message": status_message,
+        "order_details": status_message,  # Rich content — session state only, surfaced by verify_zip_code
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 
@@ -524,12 +530,12 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 orders[order_id]["verified_zip"] = zip_code
                 tool_context.state["orders"] = orders
 
+            order_details = stored_order.get("order_details", "")
             return {
                 "success": True,
                 "verified": True,
                 "order_id": order_id,
-                "product": {"name": item_description},
-                "message": f"Perfect! Zip code verified for {item_description}."
+                "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
             }
         else:
             logger.warning(f"Zip code verification failed for order {order_id}")
