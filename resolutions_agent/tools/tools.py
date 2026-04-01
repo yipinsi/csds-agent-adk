@@ -215,28 +215,40 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
 
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
-    """Store essential order information with eligibility in session memory."""
-    # Session-scoped state (no prefix)
+    """Store order information in session memory.
+
+    Sensitive fields (item names, dates, delivery address) are held in a separate
+    locked bucket and not merged into the main orders dict until zip is verified.
+    This prevents ADK session state exposure from leaking order details to the model
+    before the customer has confirmed their identity.
+    """
+    # Non-sensitive fields safe to expose immediately
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
         "order_id": order_summary["order_id"],
         "order_date": order_summary["order_date"],
-        "order_date_friendly": order_summary["order_date_friendly"],
         "status": order_summary["status"],
         "all_statuses": order_summary.get("all_statuses", []),
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
-        "description": order_summary["description"],
-        "items": order_summary.get("items", []),
-        "item_count": order_summary.get("item_count", 1),
         "zip_code": order_summary.get("zip_code", "12345"),
         "escalation_risk": order_summary.get("escalation_risk", False),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
-        "tracking_info": order_summary.get("tracking_info", []),
-        "order_details": order_summary.get("order_details", ""),  # Rich details, gated until zip verified
     }
     session_like.state["orders"] = orders
+
+    # Sensitive fields — locked until zip verified, not visible to model via state
+    locked = session_like.state.get("_locked_order_data", {})
+    locked[order_id] = {
+        "description": order_summary["description"],
+        "items": order_summary.get("items", []),
+        "item_count": order_summary.get("item_count", 1),
+        "order_date_friendly": order_summary.get("order_date_friendly", ""),
+        "tracking_info": order_summary.get("tracking_info", []),
+        "order_details": order_summary.get("order_details", ""),
+    }
+    session_like.state["_locked_order_data"] = locked
 
 
 def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dict[str, Any]:
@@ -505,8 +517,6 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
         # Retrieve stored order info
         stored_order = _get_stored_order_info(tool_context, order_id)
         stored_zip = stored_order.get("zip_code")
-        item_description = stored_order.get("description", "your order")
-
         # Check if already verified
         if stored_order.get("zip_verified"):
             logger.info(f"Order {order_id} zip already verified previously")
@@ -515,23 +525,27 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "verified": True,
                 "already_verified": True,
                 "order_id": order_id,
-                "message": f"Zip code already verified for {item_description}."
+                "message": "Zip code already verified for this order."
             }
 
         # Verify zip code
         if zip_code == stored_zip:
             logger.info(f"Zip code verified successfully for order {order_id}")
 
-            # Mark as verified in state
+            # Unlock sensitive fields from locked bucket and merge into orders
+            locked = tool_context.state.get("_locked_order_data", {})
+            locked_data = locked.get(order_id, {})
+
             orders = tool_context.state.get("orders", {})
             if order_id in orders:
                 orders = dict(orders)
                 orders[order_id] = dict(orders[order_id])
+                orders[order_id].update(locked_data)
                 orders[order_id]["zip_verified"] = True
                 orders[order_id]["verified_zip"] = zip_code
                 tool_context.state["orders"] = orders
 
-            order_details = stored_order.get("order_details", "")
+            order_details = locked_data.get("order_details", "")
             return {
                 "success": True,
                 "verified": True,
@@ -544,9 +558,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "success": False,
                 "verified": False,
                 "order_id": order_id,
-                "product": {"name": item_description},
                 "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
-                "llm_hint": "Identity not confirmed. product.name is for internal routing only — do NOT use it in your response to the customer. Do not reveal, hint at, or reference any order details until verification succeeds."
             }
 
     except ValueError as e:
