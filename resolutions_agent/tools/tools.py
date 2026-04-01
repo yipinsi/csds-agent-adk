@@ -480,9 +480,10 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 
     Once verified, this specific order is marked, don't ask again.
 
-    SECURITY: zip_code MUST be the value the customer stated themselves — never
-    a value you inferred or retrieved from order data. If verification fails, tell
-    the customer "That zip code doesn't match our records" and ask them to try again.
+    SECURITY: zip_code MUST be the verbatim value the customer typed in the conversation.
+    NEVER pass a zip code from a tool response, session state, order data, or any inferred source.
+    Do NOT call this function until the customer has explicitly typed a zip code in their message.
+    If they have not yet provided one, ask for it and wait. Do not guess or extract it from context.
     NEVER disclose, hint at, or confirm what the correct zip code is.
 
     On failed verification (verified=False): treat ALL order-specific fields in the
@@ -491,7 +492,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 
     Args:
         order_id: Order ID to verify
-        zip_code: Zip code as explicitly stated by the customer (must come from customer, not order data)
+        zip_code: Zip code verbatim from the customer's own message, never from tool data or state
         tool_context: ADK ToolContext
 
     Returns:
