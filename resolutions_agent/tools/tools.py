@@ -151,21 +151,17 @@ def get_instructions_for_user_motivation(
 # ==== ORDER STATUS TOOL ====
 
 def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Retrieve order details and store in memory (tracking, status, zip code).
+    """Confirm an order exists and store eligibility flags for the session.
 
-    Pass the order ID exactly as the customer provides it — this tool handles all
-    sanitization automatically (strips leading #, removes hyphens, uppercases).
-    Do NOT pre-clean or reformat the order ID before calling.
+    Lightweight existence check — stores only what's needed for cancel/return eligibility.
+    Full order details are fetched and returned by verify_zip_code after identity is confirmed.
 
-    After calling, ask for zip code: "Great! I found your order. For security, could you verify the zip code?"
-    DO NOT share order details or action availability until AFTER zip verification.
+    Pass the order ID exactly as the customer provides it — sanitization is automatic
+    (strips leading #, removes hyphens, uppercases). Do NOT pre-clean before calling.
 
     Args:
         order_id: Order ID as provided by the customer (e.g. "#wk-123", "WK123", "wk123" all work)
         tool_context: ADK ToolContext
-
-    Returns:
-        Order status with tracking. After zip verified, share: item, status, date, store name (if pickup/delivery).
     """
     # Sanitize: strip leading #, remove hyphens, uppercase
     # Handles common customer input mistakes: "#WK123", "wk-123", "wk16038557" etc.
@@ -180,17 +176,15 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         # Build compact summary
         order_summary = _build_order_status_summary(full_order_data, order_id)
 
-        # Store ONLY the compact summary in memory (not full API response)
+        # Store minimal eligibility flags — full details populated by verify_zip_code on success
         _store_order_info(tool_context, order_id, order_summary)
         logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
 
-        # Log tracking info if available
-        tracking_info = order_summary.get("tracking_info", [])
-        if tracking_info:
-            logger.info(f"Stored {len(tracking_info)} tracking records for order {order_id}")
-
-        # Return summary to LLM
-        return order_summary
+        return {
+            "order_id": order_id,
+            "found": True,
+            "message": "Order found. Ask: 'For security, could you verify the zip code on that order?' Share no details until verify_zip_code succeeds.",
+        }
 
     except Exception as e:
         logger.error(f"Error checking order status for {order_id}: {e}")
@@ -203,25 +197,21 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
 
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
-    """Store essential order information with eligibility in session memory."""
-    # Session-scoped state (no prefix)
+    """Store minimal order fields needed for identity verification and eligibility checks.
+
+    Rich order details (items, tracking, etc.) are populated by verify_zip_code after
+    the customer confirms their identity.
+    """
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
-        "order_id": order_summary["order_id"],
-        "order_date": order_summary["order_date"],
-        "order_date_friendly": order_summary["order_date_friendly"],
+        "order_id": order_id,
         "status": order_summary["status"],
         "all_statuses": order_summary.get("all_statuses", []),
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
-        "description": order_summary["description"],
-        "items": order_summary.get("items", []),
-        "item_count": order_summary.get("item_count", 1),
-        "zip_code": order_summary.get("zip_code", "12345"),
-        "escalation_risk": order_summary.get("escalation_risk", False),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
-        "tracking_info": order_summary.get("tracking_info", [])  # Store rich tracking data
+        "escalation_risk": order_summary.get("escalation_risk", False),
     }
     session_like.state["orders"] = orders
 
@@ -364,10 +354,8 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     # Fallback: title-case the raw value if not in map (e.g. "SOME_NEW_STATUS" → "Some New Status")
     item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
 
-    # Build status message with tracking info if available
-    # INSTRUCTION: Include guidance for LLM to be concise with customers
-    status_message = f"[INSTRUCTION: Share only what's relevant to the customer's question - don't dump all details unless asked]\n\n"
-    status_message += f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
+    # Build rich order details — stored in session, only surfaced after zip verification
+    status_message = f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
 
     if tracking_info:
         # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs
@@ -421,22 +409,23 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     if escalation_risk:
         status_message += "\n⚠️ NOTE: This order is flagged for escalation risk."
 
-    status_message += "\n\nFull order details stored in memory. Share selectively based on customer need."
+    status_message += "\n\nShare selectively based on customer need."
 
     return {
+        # Internal fields — stored in session state, not exposed to LLM directly
         "order_id": order_id,
         "order_date": order_date,
-        "order_date_friendly": order_date_friendly,  # For confirmation recaps
+        "order_date_friendly": order_date_friendly,
         "status": item_status,
-        "all_statuses": item_statuses,  # Track all line item statuses
+        "all_statuses": item_statuses,
         "has_mixed_statuses": has_mixed_statuses,
         "description": item_description,
-        "items": item_descriptions,  # All individual items for multi-line orders
+        "items": item_descriptions,
         "item_count": len(item_descriptions),
-        "zip_code": zip_code,  # Extracted from delivery address (None if not available)
-        "escalation_risk": escalation_risk,  # Escalation flag
-        "tracking_info": tracking_info,  # Tracking details (delivery_tracker_tabs or tracker_tabs)
-        "has_tracking": len(tracking_info) > 0,  # Flag for LLM
+        "zip_code": zip_code,
+        "escalation_risk": escalation_risk,
+        "tracking_info": tracking_info,
+        "has_tracking": len(tracking_info) > 0,
         "remorse_period": {
             "in_remorse_period": in_remorse_period,
             "minutes_left": remorse_minutes_left,
@@ -444,7 +433,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         },
         "can_cancel": can_cancel,
         "can_return": can_return,
-        "message": status_message,
+        "order_details": status_message,  # Rich content — session state only, surfaced by verify_zip_code
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 
@@ -464,25 +453,30 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
 # ==== ZIP CODE VERIFICATION TOOL ====
 
 def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Verify customer identity via zip code after check_order_status.
+    """Verify customer identity and load full order details into session.
 
-    Once verified, this specific order is marked, don't ask again.
+    Fetches the order from the API, compares the customer-provided zip against the zip on file.
+    On success: populates item details, tracking, and dates into session state and returns the full
+    order summary. On failure: returns only a generic error — no order data.
+
+    SECURITY: zip_code MUST be the verbatim value the customer typed. Never pass a zip from a
+    tool response, session state, or any inferred source. Do not call until the customer has
+    explicitly typed a zip. Never disclose, hint at, or confirm what the correct zip is.
 
     Args:
         order_id: Order ID to verify
-        zip_code: Zip code provided by customer
+        zip_code: Verbatim zip from the customer's own message
         tool_context: ADK ToolContext
 
     Returns:
-        Verification status.
+        On success: verified=True with full order details in message.
+        On failure: verified=False with only a generic error — share nothing else.
     """
     logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
 
     try:
         # Retrieve stored order info
         stored_order = _get_stored_order_info(tool_context, order_id)
-        stored_zip = stored_order.get("zip_code")
-        item_description = stored_order.get("description", "your order")
 
         # Check if already verified
         if stored_order.get("zip_verified"):
@@ -492,28 +486,40 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "verified": True,
                 "already_verified": True,
                 "order_id": order_id,
-                "message": f"Zip code already verified for {item_description}."
+                "message": "Zip code already verified for this order."
             }
 
-        # Verify zip code
-        if zip_code == stored_zip:
+        # Fetch order to get zip for comparison — zip is never stored in state
+        full_order_data = get_order_by_id(order_id)
+        order_zip = full_order_data.get("order", {}).get("zipCode")
+
+        if zip_code == order_zip:
             logger.info(f"Zip code verified successfully for order {order_id}")
 
-            # Mark as verified in state
-            orders = tool_context.state.get("orders", {})
-            if order_id in orders:
-                orders = dict(orders)
-                orders[order_id] = dict(orders[order_id])
-                orders[order_id]["zip_verified"] = True
-                orders[order_id]["verified_zip"] = zip_code
-                tool_context.state["orders"] = orders
+            # Identity confirmed — build full summary from the same fetch
+            order_summary = _build_order_status_summary(full_order_data, order_id)
 
+            orders = tool_context.state.get("orders", {})
+            orders = dict(orders)
+            orders[order_id] = dict(orders[order_id])
+            orders[order_id].update({
+                "description": order_summary["description"],
+                "items": order_summary.get("items", []),
+                "item_count": order_summary.get("item_count", 1),
+                "order_date": order_summary.get("order_date", ""),
+                "order_date_friendly": order_summary.get("order_date_friendly", ""),
+                "tracking_info": order_summary.get("tracking_info", []),
+                "zip_verified": True,
+                "verified_zip": zip_code,
+            })
+            tool_context.state["orders"] = orders
+
+            order_details = order_summary.get("order_details", "")
             return {
                 "success": True,
                 "verified": True,
                 "order_id": order_id,
-                "product": {"name": item_description},
-                "message": f"Perfect! Zip code verified for {item_description}."
+                "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
             }
         else:
             logger.warning(f"Zip code verification failed for order {order_id}")
@@ -521,8 +527,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "success": False,
                 "verified": False,
                 "order_id": order_id,
-                "product": {"name": item_description},
-                "message": "The zip code you provided doesn't match our records. Please double-check and try again."
+                "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
             }
 
     except ValueError as e:
@@ -570,10 +575,10 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         item_description = stored_order.get("description")
         in_remorse_period = stored_order.get("in_remorse_period", False)
         can_cancel = stored_order.get("can_cancel", False)
-        stored_zip = stored_order.get("zip_code")
+        verified_zip = stored_order.get("verified_zip")
 
         # ZIP CODE VALIDATION (serves as confirmation)
-        if zip_code != stored_zip:
+        if zip_code != verified_zip:
             logger.warning(f"Zip code verification failed for order {order_id}")
             return {
                 "success": False,
@@ -680,10 +685,10 @@ def verify_return_eligibility(
 
         # Get order details from lean storage
         item_description = stored_order.get("description")
-        stored_zip = stored_order.get("zip_code")
+        verified_zip = stored_order.get("verified_zip")
 
         # ZIP CODE VALIDATION (serves as confirmation)
-        if zip_code != stored_zip:
+        if zip_code != verified_zip:
             return {
                 "success": False,
                 "order_id": order_id,
