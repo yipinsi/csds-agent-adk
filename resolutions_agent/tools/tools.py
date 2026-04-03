@@ -190,7 +190,7 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         }
 
     except Exception as e:
-        logger.error(f"Error creating return for order {order_id}: {e}", exc_info=True)
+        logger.error(f"Error checking order status for {order_id}: {e}", exc_info=True)
         return {
             "success": False,
             "order_id": order_id,
