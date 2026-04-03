@@ -165,7 +165,10 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
     """
     # Sanitize: strip leading #, remove hyphens, uppercase
     # Handles common customer input mistakes: "#WK123", "wk-123", "wk16038557" etc.
-    order_id = order_id.strip().lstrip('#').replace('-', '').upper()
+    # For H-prefixed orders, only strip and remove # but keep hyphens
+    order_id = order_id.strip().lstrip('#').upper()
+    if not order_id.startswith('H'):
+        order_id = order_id.replace('-', '')
     logger.info(f"Checking order status for order: {order_id}")
 
     try:
@@ -187,7 +190,7 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         }
 
     except Exception as e:
-        logger.error(f"Error checking order status for {order_id}: {e}")
+        logger.error(f"Error creating return for order {order_id}: {e}", exc_info=True)
         return {
             "success": False,
             "order_id": order_id,
