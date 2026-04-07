@@ -156,16 +156,23 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
     Lightweight existence check — stores only what's needed for cancel/return eligibility.
     Full order details are fetched and returned by verify_zip_code after identity is confirmed.
 
-    Pass the order ID exactly as the customer provides it — sanitization is automatic
-    (strips leading #, removes hyphens, uppercases). Do NOT pre-clean before calling.
+    Pass the order ID exactly as the customer provides it — sanitization is automatic.
+    Strips leading #, uppercases, and conditionally removes hyphens:
+    H-prefixed orders retain hyphens (e.g. "H-123-456" stays "H-123-456");
+    all other orders have hyphens removed (e.g. "wk-123" becomes "WK123").
+    Do NOT pre-clean before calling.
 
     Args:
-        order_id: Order ID as provided by the customer (e.g. "#wk-123", "WK123", "wk123" all work)
+        order_id: Order ID as provided by the customer
+                  (e.g. "#wk-123", "WK123", "wk123", or "H-123-456" all work)
         tool_context: ADK ToolContext
     """
-    # Sanitize: strip leading #, remove hyphens, uppercase
-    # Handles common customer input mistakes: "#WK123", "wk-123", "wk16038557" etc.
-    order_id = order_id.strip().lstrip('#').replace('-', '').upper()
+    # Sanitize: strip whitespace, strip leading #, uppercase.
+    # For H-prefixed orders, retain hyphens (e.g. "H-123-456").
+    # For all other orders, remove hyphens (e.g. "wk-123" → "WK123").
+    order_id = order_id.strip().lstrip('#').upper()
+    if not order_id.startswith('H'):
+        order_id = order_id.replace('-', '')
     logger.info(f"Checking order status for order: {order_id}")
 
     try:
@@ -187,7 +194,7 @@ def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, An
         }
 
     except Exception as e:
-        logger.error(f"Error checking order status for {order_id}: {e}")
+        logger.error(f"Error checking order status for {order_id}: {e}", exc_info=True)
         return {
             "success": False,
             "order_id": order_id,
