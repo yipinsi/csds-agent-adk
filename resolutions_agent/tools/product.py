@@ -354,8 +354,6 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
                 "\n".join(product_list)
             )
 
-        message += f"\n\nTotal results: {total_products}. Full details stored in memory.\n[INTERNAL: store_id={store_id} is for tool use only — pass to get_store_by_id for store details or get_product_by_id for product details. Never share store_id with the customer.]"
-
         return {
             "success": True,
             "keyword": product_query,
