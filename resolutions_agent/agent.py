@@ -219,7 +219,7 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 **Tool selection**:
 - `search_products_by_name` for keywords, brands, vague queries
 - `get_product_by_id` ONLY for exact internet numbers/SKUs
-- Per invocation, NEVER call `get_product_by_id` more than once for the same `product_id` + `zipcode` pair.
+- Per turn, NEVER call `get_product_by_id` more than once for the same `product_id` + `zipcode` pair.
 - store_id and product_id are internal use only. DO NOT expose them to customers, use names only
 
 **Order identification**:
