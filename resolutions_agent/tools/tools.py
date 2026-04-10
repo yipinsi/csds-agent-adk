@@ -524,7 +524,6 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "message": "Zip code already verified for this order."
             }
 
-        # OPTIMIZATION: Check cache before API call (Strategy 1: Cached Order Data)
         cached_order = stored_order.get("cached_full_order")
         cache_timestamp = stored_order.get("cache_timestamp")
         
@@ -533,8 +532,8 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
             from datetime import datetime, timedelta
             try:
                 cache_time = datetime.fromisoformat(cache_timestamp)
-                if (datetime.now() - cache_time) < timedelta(minutes=5):
-                    logger.info(f"Using cached order data for {order_id} (age < 5 min)")
+                if (datetime.now() - cache_time) < timedelta(minutes=30):
+                    logger.info(f"Using cached order data for {order_id} (age < 30 minutes)")
                     full_order_data = cached_order
                 else:
                     logger.info(f"Cache expired for {order_id}, fetching fresh data")
@@ -553,8 +552,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 
             # Identity confirmed — build full summary from the same fetch
             order_summary = _build_order_status_summary(full_order_data, order_id)
-
-            # OPTIMIZATION: Batch all updates in SINGLE atomic write (Strategy 2: Batch Writes)
+            
             _update_order_info(tool_context, order_id, {
                 "description": order_summary["description"],
                 "items": order_summary.get("items", []),
@@ -666,8 +664,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         cancellation_result = apply_order_cancellation(order_id)
         cancellation_type = cancellation_result  # "AUTO" or "MANUAL"
         logger.info(f"Order {order_id} cancelled successfully - Type: {cancellation_type}")
-
-        # OPTIMIZATION: Batch state update with single atomic write (Strategy 2)
+        
         _update_order_info(tool_context, order_id, {
             "last_action": {
                 "type": "cancel",
