@@ -207,8 +207,7 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
     """Store minimal order fields needed for identity verification and eligibility checks.
 
     Rich order details (items, tracking, etc.) are populated by verify_zip_code after
-    the customer confirms their identity. This function performs a SINGLE ATOMIC write
-    to session state for minimal state delta overhead.
+    the customer confirms their identity.
 
     Args:
         session_like: Session object with .state attribute
@@ -235,8 +234,7 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
 def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]) -> None:
     """Atomically update order info fields with a SINGLE state write.
 
-    Replaces the anti-pattern of doing multiple field-level writes. Use this for
-    rich updates in verify_zip_code, cancel_order, verify_return_eligibility, etc.
+    Use this for rich updates in verify_zip_code, cancel_order, verify_return_eligibility, etc.
     Args:
         session_like: Session object with .state attribute
         order_id: Order ID to update
@@ -722,7 +720,7 @@ def verify_return_eligibility(
 ) -> Dict[str, Any]:
     """Verify return eligibility via Returns API. Requires check_order_status first.
 
-    Validates zip, calls Returns API to check eligibility, stores resolution for create_return.
+    Validates zip and calls Returns API to check eligibility.
 
     Args:
         order_id: Order ID to verify
@@ -894,171 +892,6 @@ def verify_return_eligibility(
             'order_id': order_id,
             'error': str(e),
             'message': 'Return verification error occurred'
-        }
-
-
-def create_return(order_id: str, tool_context: ToolContext = None) -> Dict[str, Any]:
-    """Create the actual return after verification.
-
-    This tool:
-    1. Retrieves Returns API order data and resolution response from memory
-    2. Transforms data using create_return_mapper
-    3. Calls create-return API
-    4. Returns tracking number and confirmation
-
-    Args:
-        order_id: The order ID to create return for
-        tool_context: ADK ToolContext for state management
-
-    Returns:
-        Return creation confirmation with tracking details
-    """
-    logger.info(f'TOOL USED: create_return for order {order_id}')
-    logger.info(f"Creating return for order: {order_id}")
-
-    try:
-        # Validate that verify_return_eligibility was called first
-        returns_order_data = tool_context.state.get("returns_order_info_full")
-        resolution_response = tool_context.state.get("return_resolution_response")
-        verified_zip = tool_context.state.get("verified_zip_code")
-        logger.info(f"Retrieved return data from session state for order {order_id}")
-
-        # Validate stored order
-        stored_order = _get_stored_order_info(tool_context, order_id)
-        item_description = stored_order.get("description", "Unknown Item")
-
-        if not returns_order_data:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'No Returns API order data found in session',
-                'message': 'Please call verify_return_eligibility first before creating return'
-            }
-
-        if not resolution_response:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'No return resolution data found in session',
-                'message': 'Please call verify_return_eligibility first before creating return'
-            }
-
-        if not verified_zip:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'Zip code not verified',
-                'message': 'Please verify return eligibility with zip code before creating return'
-            }
-
-        # CRITICAL CHECK: Verify the return was actually APPROVED
-        return_approved = stored_order.get("return_approved", False)
-        auth_action = stored_order.get("auth_action", "")
-
-        if not return_approved or auth_action != "APPROVED":
-            logger.error(f"Attempted to create return for {order_id} but return was not approved. Action: {auth_action}")
-            return {
-                'success': False,
-                'order_id': order_id,
-                'product': {"name": item_description},
-                'error': 'Return not approved',
-                'message': f'Cannot create return - the return authorization was not approved for this order. Please verify return eligibility first.'
-            }
-
-        # Import create return utilities
-        from ..utils.returns_api_client import create_return_request
-        from ..utils.create_return_mapper import transform_to_create_return_payload
-
-        # Transform to create return payload
-        logger.info(f"Transforming data to create return payload for order {order_id}...")
-        create_payload = transform_to_create_return_payload(
-            returns_order_data,
-            resolution_response
-        )
-
-        # Call create return API
-        logger.info(f"Calling create return API for order {order_id}...")
-        logger.info(f"Creating return label and processing refund authorization...")
-        create_response = create_return_request(create_payload, tool_context)
-        logger.info(f"Return created successfully for order {order_id}")
-
-        # Store create return response
-        # ADK-compliant: Update individual state key directly
-        tool_context.state["create_return_response"] = create_response
-        logger.info(f"Stored create return response for order {order_id} in session state")
-
-        # Extract key information
-        order_lines = create_response.get("orderLines", [])
-        first_line = order_lines[0] if order_lines else {}
-
-        tracking_number = first_line.get("trackingNumber", "N/A")
-        carrier = first_line.get("carrier", "N/A")
-        return_reference = create_response.get("extnReturnOrderReference", "N/A")
-        pickup_or_dropoff = first_line.get("pickOrDropOff", "CustomerDropOff")
-
-        # Get product description from stored data
-        item_description = stored_order.get("description", "Unknown Item")
-
-        # Determine return method for messaging
-        is_shipping = pickup_or_dropoff == "CustomerDropOff" and tracking_number != "N/A"
-
-        # Update stored order with return creation result
-        # ADK-compliant: Create new dicts to trigger stateDelta
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders = dict(orders)  # Create new orders dict
-            orders[order_id] = dict(orders[order_id])  # Create new order dict
-            orders[order_id]["last_action"] = {
-                "type": "return",
-                "result": "success",
-                "tracking_number": tracking_number,
-                "return_reference": return_reference
-            }
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} state with return creation result")
-
-        # Build appropriate message based on return method
-        if is_shipping:
-            message = (
-                f'All set! Your return has been created. '
-                f'You\'ll need to ship the {item_description} back using {carrier}. '
-                f'Your return reference number is {return_reference} and the shipping label tracking number is {tracking_number}. '
-                f'You\'ll receive a prepaid shipping label and detailed instructions via email shortly.'
-            )
-        else:
-            message = (
-                f'All set! Your return has been created. '
-                f'Return reference number: {return_reference}. '
-                f'You\'ll receive detailed instructions via email shortly on how to complete the return.'
-            )
-
-        return {
-            'success': True,
-            'order_id': order_id,
-            'product': {"name": item_description},
-            'status': 'RETURN_CREATED',
-            'return_reference': return_reference,
-            'tracking_number': tracking_number,
-            'carrier': carrier,
-            'pickup_or_dropoff': pickup_or_dropoff,
-            'is_shipping': is_shipping,
-            'message': message
-        }
-
-    except ValueError as e:
-        return {
-            'success': False,
-            'order_id': order_id,
-            'error': str(e),
-            'message': 'Please verify return eligibility before creating return'
-        }
-    except Exception as e:
-        logger.error(f"Error creating return for order {order_id}: {e}", exc_info=True)
-        return {
-            'success': False,
-            'order_id': order_id,
-            'error': str(e),
-            'message': 'Return creation error occurred'
         }
 
 
