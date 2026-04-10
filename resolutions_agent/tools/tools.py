@@ -8,7 +8,7 @@ for stateful memory management instead of relying on LLM JSON parsing.
 
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Dict
 
@@ -390,7 +390,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
 
     # Build rich order details — stored in session, only surfaced after zip verification
-    status_message = f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
+    status_message = f"Order {order_id}, placed {order_date_friendly}, item: {item_description}. Status: {item_status_label} ({item_status})."
 
     if tracking_info:
         # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs
@@ -510,11 +510,15 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
     logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
 
     try:
-        # Retrieve stored order info
-        stored_order = _get_stored_order_info(tool_context, order_id)
+        # Retrieve stored order info — fall back to fresh API fetch if not in memory
+        try:
+            stored_order = _get_stored_order_info(tool_context, order_id)
+        except ValueError:
+            logger.warning(f"Order {order_id} not in session memory, fetching from API")
+            stored_order = None
 
         # Check if already verified
-        if stored_order.get("zip_verified"):
+        if stored_order and stored_order.get("zip_verified"):
             logger.info(f"Order {order_id} zip already verified previously")
             return {
                 "success": True,
@@ -524,12 +528,10 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "message": "Zip code already verified for this order."
             }
 
-        cached_order = stored_order.get("cached_full_order")
-        cache_timestamp = stored_order.get("cache_timestamp")
-        
+        cached_order = stored_order.get("cached_full_order") if stored_order else None
+        cache_timestamp = stored_order.get("cache_timestamp") if stored_order else None
+
         if cached_order and cache_timestamp:
-            # Cache is valid if less than 5 minutes old
-            from datetime import datetime, timedelta
             try:
                 cache_time = datetime.fromisoformat(cache_timestamp)
                 if (datetime.now() - cache_time) < timedelta(minutes=30):
@@ -552,7 +554,12 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
 
             # Identity confirmed — build full summary from the same fetch
             order_summary = _build_order_status_summary(full_order_data, order_id)
-            
+
+            # If order wasn't in memory (e.g. session state lost), seed it first
+            if stored_order is None:
+                logger.info(f"Seeding order {order_id} into session state from API fetch")
+                _store_order_info(tool_context, order_id, order_summary)
+
             _update_order_info(tool_context, order_id, {
                 "description": order_summary["description"],
                 "items": order_summary.get("items", []),
