@@ -565,7 +565,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "cached_full_order": full_order_data,  # Cache for potential reuse
                 "cache_timestamp": datetime.now().isoformat(),
             })
-            logger.info(f"Updated order {order_id} with rich details (atomic single write)")
+            logger.info(f"Updated order {order_id})")
 
             order_details = order_summary.get("order_details", "")
             return {
@@ -773,7 +773,6 @@ def verify_return_eligibility(
             }
 
         # Store Returns API order data in session state (different key than OCC data)
-        # OPTIMIZATION: Batch individual state writes into one atomic update (Strategy 2)
         tool_context.state["returns_order_info_full"] = returns_order_data
         tool_context.state["return_reason"] = reason
         tool_context.state["verified_zip_code"] = zip_code
@@ -788,8 +787,7 @@ def verify_return_eligibility(
         # Call return resolution verify auth API
         logger.info(f"Calling return resolution verify auth API for order {order_id}...")
         resolution_response = verify_return_authorization(verify_payload, tool_context)
-
-        # OPTIMIZATION: Batch root-level state updates (all at once, not individual writes)
+        
         tool_context.state["return_resolution_response"] = resolution_response
         logger.info(f"Stored return resolution response for {order_id} in session state")
 
@@ -824,13 +822,12 @@ def verify_return_eligibility(
         resolution_data = first_resolution.get("resolutionResponse", {})
         disposition = resolution_data.get("disposition", {})
 
-        # OPTIMIZATION: Batch all order updates with single atomic write (Strategy 2)
         _update_order_info(tool_context, order_id, {
             "return_verified": True,
             "return_approved": True,  # Track approval status
             "auth_action": auth_action,
         })
-        logger.info(f"Updated order {order_id} with return approval status: {auth_action} (atomic)")
+        logger.info(f"Updated order {order_id} with return approval status: {auth_action}")
 
         # Extract return method details
         show_customer_dropoff = first_resolution.get("showCustomerDropoff", False)
@@ -891,6 +888,4 @@ def verify_return_eligibility(
             'message': 'Return verification error occurred'
         }
 
-
 # ==== END OF TOOLS ====
-# Note: Qdrant RAG functions removed - now using Vertex AI Search (see vertex_search_client.py)
