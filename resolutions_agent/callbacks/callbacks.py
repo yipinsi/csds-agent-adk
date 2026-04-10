@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime
 
 from google.adk.agents.callback_context import CallbackContext  # type: ignore
+from google.adk.models.llm_request import LlmRequest
 from google.adk.tools.base_tool import BaseTool  # type: ignore
 from google.adk.tools.tool_context import ToolContext  # type: ignore
 from google.genai import types  # type: ignore
@@ -28,6 +29,16 @@ def add_instructions_callback(
         # Initialize instructions_filled to False if not already set
         # This ensures the state is ready for the agent's run
         tool_context.state['instructions_filled'] = False
+
+def inject_datetime_once_per_session(callback_context: CallbackContext, llm_request: LlmRequest):
+    """Inject date ONCE per session, not per turn."""
+    if 'date_injected' not in callback_context.state:
+        current_date = datetime.now().strftime("%Y-%m-%d")
+        # Add to LAST user message in the current request, not the base instruction
+        if llm_request.contents and llm_request.contents[-1].role == "user":
+            llm_request.contents[-1].parts[0].text += f"\n\nCurrent date: {current_date}"
+        callback_context.state['date_injected'] = True
+    return None  # Allow normal execution
 
 def check_if_agent_should_run(
     callback_context: CallbackContext,
@@ -56,12 +67,8 @@ def check_if_agent_should_run(
         # Get the original (clean) instructions
         original_instructions = callback_context.state['original_agent_instruction']
 
-        # Always inject current datetime
-        current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        datetime_section = f"\n\nCurrent date and time in EST: {current_datetime}\n"
-        enhanced_instructions = original_instructions + datetime_section
-
-        # Also inject search instructions if available
+        # Inject search instructions if available
+        agent_instructions = original_instructions
         search_instructions = current_state.get('search_instructions')
         if search_instructions:
             current_search_query = current_state.get('search_query', '')
@@ -73,27 +80,27 @@ def check_if_agent_should_run(
 
                 search_section = f"""
 
-## Retrieved Policy Guidance (from similar cases):
+                ## Retrieved Policy Guidance (from similar cases):
 
-{search_instructions}
+                {search_instructions}
 
-Use the above similar cases to guide your responses. These are real examples of how similar situations were handled, including:
-- Customer requests similar to the current situation
-- Policies that were applied
-- Actions that were taken
-- Expert reasoning and analysis
+                Use the above similar cases to guide your responses. These are real examples of how similar situations were handled, including:
+                - Customer requests similar to the current situation
+                - Policies that were applied
+                - Actions that were taken
+                - Expert reasoning and analysis
 
-Apply the patterns and policies from these examples to help the current customer.
-"""
-                enhanced_instructions += search_section
+                Apply the patterns and policies from these examples to help the current customer.
+                """
+                agent_instructions += search_section
 
                 # Track that we've injected this query
                 callback_context.state['last_injected_query'] = current_search_query
                 logger.info('System instructions updated with search results')
 
-        # Update agent instructions with datetime (and search if applicable)
+        # Update agent instructions
         if hasattr(agent, 'instruction'):
-            agent.instruction = enhanced_instructions
+            agent.instruction = agent_instructions
 
     # Always return None to allow the agent to run normally
     # (We've already modified the instructions above if needed)
