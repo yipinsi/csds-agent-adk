@@ -237,19 +237,6 @@ def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]
 
     Replaces the anti-pattern of doing multiple field-level writes. Use this for
     rich updates in verify_zip_code, cancel_order, verify_return_eligibility, etc.
-
-    BEFORE (Bad - multiple state writes):
-        orders[order_id]["field1"] = val1
-        tool_context.state["orders"] = orders  # Write 1
-        orders[order_id]["field2"] = val2
-        tool_context.state["orders"] = orders  # Write 2
-
-    AFTER (Good - single atomic write):
-        _update_order_info(tool_context, order_id, {
-            "field1": val1,
-            "field2": val2,
-        })
-
     Args:
         session_like: Session object with .state attribute
         order_id: Order ID to update
