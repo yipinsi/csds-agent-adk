@@ -7,8 +7,116 @@ from google.genai import types as genai_types
 from resolutions_agent.callbacks.callbacks import (
     after_agent_guardrails,
     before_agent_guardrails,
+    _is_agent_or_model_event,
     _redact_text,
 )
+
+
+class TestIsAgentOrModelEvent:
+    """Test the _is_agent_or_model_event classification function."""
+
+    def test_user_content_role_rejected(self) -> None:
+        """Test that content.role == 'user' is correctly rejected."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = 'user'
+        event.author = None
+        assert _is_agent_or_model_event(event) is False
+
+    def test_user_author_name_rejected(self) -> None:
+        """Test that author.name == 'user' is correctly rejected."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'user'
+        assert _is_agent_or_model_event(event) is False
+
+    def test_user_author_name_uppercase_rejected(self) -> None:
+        """Test that author.name case-insensitive check works for user."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'USER'
+        assert _is_agent_or_model_event(event) is False
+
+    def test_model_content_role_accepted(self) -> None:
+        """Test that content.role == 'model' is correctly accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = 'model'
+        event.author = None
+        assert _is_agent_or_model_event(event) is True
+
+    def test_assistant_content_role_accepted(self) -> None:
+        """Test that content.role == 'assistant' is correctly accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = 'assistant'
+        event.author = None
+        assert _is_agent_or_model_event(event) is True
+
+    def test_agent_author_name_accepted(self) -> None:
+        """Test that author.name containing 'agent' is accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'CustomerServiceAgent'
+        assert _is_agent_or_model_event(event) is True
+
+    def test_assistant_author_name_accepted(self) -> None:
+        """Test that author.name containing 'assistant' is accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'AssistantService'
+        assert _is_agent_or_model_event(event) is True
+
+    def test_model_author_name_accepted(self) -> None:
+        """Test that author.name containing 'model' is accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'model-responder'
+        assert _is_agent_or_model_event(event) is True
+
+    def test_agent_output_missing_content_role(self) -> None:
+        """Test that agent output is detected even without content.role."""
+        event = MagicMock()
+        event.content = None  # Missing content entirely
+        event.author = MagicMock()
+        event.author.name = 'AIAgent'
+        assert _is_agent_or_model_event(event) is True
+
+    def test_non_agent_author_rejected(self) -> None:
+        """Test that non-agent author names are rejected."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = None
+        event.author = MagicMock()
+        event.author.name = 'customer_support'
+        assert _is_agent_or_model_event(event) is False
+
+    def test_empty_author_name_with_model_role(self) -> None:
+        """Test fallback to classifier when author.name is empty but role is model."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = 'model'
+        event.author = MagicMock()
+        event.author.name = ''  # Empty name
+        assert _is_agent_or_model_event(event) is True
+
+    def test_none_author_with_model_role(self) -> None:
+        """Test that events with no author but model role are accepted."""
+        event = MagicMock()
+        event.content = MagicMock()
+        event.content.role = 'model'
+        event.author = None  # No author at all
+        assert _is_agent_or_model_event(event) is True
 
 
 class TestRedactText:
