@@ -243,9 +243,10 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
     store_id and product_id are internal identifiers. Never expose them to the customer.
     When presenting results to the customer, refer to the store by name.
 
-    **CHAINING**: After getting search results, proactively use the store_id to enrich context for a better, more complete response and experience:
-    - If store details (name, address, phone) aren't already in memory, call `get_store_by_id` with the store_id.
-    - If the customer asks about a specific product from results, call `get_product_by_id` with its product_id.
+    **FOLLOW-UP**: Only call follow-up tools if the customer explicitly asks:
+    - If customer asks for store details (hours, address, phone), call `get_store_by_id` with the store_id.
+    - If customer asks about a specific product from results, call `get_product_by_id` with its product_id.
+    - Do not proactively chain — respond with search results first, wait for customer request.
 
     **FLOW**:
     1. Customer asks about product (e.g., "Do you have hammers?")
@@ -339,7 +340,7 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
         # Build message
         if len(formatted_products) == 1:
             prod = formatted_products[0]
-            message = f"Found 1 product at store {store_id}:\n{prod['brand']} {prod['name']}"
+            message = f"Found 1 product:\n{prod['brand']} {prod['name']}"
             if prod.get('model_number'):
                 message += f" (Model: {prod['model_number']})"
         else:
@@ -350,11 +351,9 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
                 else:
                     product_list.append(f"- {prod['name']}")
             message = (
-                f"Found {len(formatted_products)} products at store {store_id}:\n" +
+                f"Found {len(formatted_products)} products:\n" +
                 "\n".join(product_list)
             )
-
-        message += f"\n\nTotal results: {total_products}. Full details stored in memory.\n[INTERNAL: store_id={store_id} is for tool use only — pass to get_store_by_id for store details or get_product_by_id for product details. Never share store_id with the customer.]"
 
         return {
             "success": True,

@@ -219,6 +219,7 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 **Tool selection**:
 - `search_products_by_name` for keywords, brands, vague queries
 - `get_product_by_id` ONLY for exact internet numbers/SKUs
+- Per turn, NEVER call `get_product_by_id` more than once for the same `product_id` + `zipcode` pair.
 - store_id and product_id are internal use only. DO NOT expose them to customers, use names only
 
 **Order identification**:
@@ -228,11 +229,13 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 
 **Memory/chaining**: Reuse store names and order data from the conversation. Never ask for info already provided. Once a zip is verified, reuse it internally for follow-up tools without asking again — never echo it back.
 
-**Tool chaining**: Proactively chain tools to build richer context without waiting for the customer to ask:
-- After `search_stores_by_zipcode` → immediately call `get_store_by_id` with the top store_id if store details (name, address, hours, phone) aren't already in memory
-- After `search_products_by_name` → if customer asks about a specific result, call `get_product_by_id` with its product_id
-- After `get_product_by_id` → if store details aren't in memory, call `get_store_by_id` to get name/address for presenting to the customer
-- Chain these in the same turn when possible — more context upfront means fewer follow-up turns
+**Tool chaining**: Use the minimum tool calls needed to answer accurately.
+- Default to ONE tool call per turn.
+- Only chain a follow-up tool in the same turn when it is strictly required to answer the customer's current question.
+- After `search_stores_by_zipcode` → call `get_store_by_id` only if store details are necessary for this reply and not already in memory.
+- After `search_products_by_name` → call `get_product_by_id` only if the customer explicitly asks about a specific result.
+- After `get_product_by_id` → call `get_store_by_id` only if store details are necessary and missing.
+- Do not perform repeated lookups in the same turn once you have enough information to respond.
 
 **Zip verification**:
 - After `check_order_status`: say "I found your order. For security, could you verify the zip code on that order?" — nothing else.
@@ -322,7 +325,7 @@ code_pipeline_agent = LlmAgent(
         response_modalities=['text'],
         http_options=HttpOptions(
             retry_options=HttpRetryOptions(
-                attempts=5,
+                attempts=2,
                 initial_delay=3,
                 max_delay=60,
             )
