@@ -116,6 +116,28 @@ def _redact_text(value: str) -> str:
     return redacted
 
 
+def _is_agent_or_model_event(event: Any) -> bool:
+    """Return True when an event clearly represents agent/model output."""
+    content = getattr(event, 'content', None)
+    content_role = (getattr(content, 'role', '') or '').lower()
+
+    author_name = ''
+    author = getattr(event, 'author', None)
+    if author is not None:
+        author_name = (getattr(author, 'name', '') or '').lower()
+
+    # Reject user-authored/role events explicitly.
+    if content_role == 'user' or author_name == 'user':
+        return False
+
+    if content_role in {'model', 'assistant'}:
+        return True
+
+    return any(
+        token in author_name for token in ('agent', 'assistant', 'model')
+    )
+
+
 def before_agent_guardrails(
     callback_context: CallbackContext,
 ) -> types.Content | None:
@@ -221,21 +243,23 @@ def after_agent_guardrails(
         target_event = None
 
         for event in events:
-            # Check for final response first (preferred)
-            if getattr(event, 'is_final_response', False):
+            # Check for final response first (preferred), but only if it is
+            # clearly agent/model-authored output.
+            if getattr(
+                event, 'is_final_response', False
+            ) and _is_agent_or_model_event(event):
                 target_event = event
                 break
-            # Track most recent agent-authored event with text
-            if hasattr(event, 'author') and getattr(event.author, 'name', None):
-                author_name = event.author.name
-                if author_name and 'agent' in author_name.lower():
-                    if hasattr(event, 'content') and getattr(event.content, 'parts', None):
-                        text_parts = [
-                            p for p in event.content.parts
-                            if getattr(p, 'text', None)
-                        ]
-                        if text_parts:
-                            last_matching_event = event
+            # Track most recent agent/model event with text parts,
+            # regardless of author name.
+            if _is_agent_or_model_event(event) and hasattr(
+                event, 'content'
+            ) and getattr(event.content, 'parts', None):
+                text_parts = [
+                    p for p in event.content.parts if getattr(p, 'text', None)
+                ]
+                if text_parts:
+                    last_matching_event = event
 
         # Use final response if found, otherwise use last matching event
         selected_event = target_event or last_matching_event
