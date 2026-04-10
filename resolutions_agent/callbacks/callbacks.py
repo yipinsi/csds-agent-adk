@@ -4,107 +4,30 @@ from typing import Any
 import logging
 import re
 import uuid
-from datetime import datetime
 
 from google.adk.agents.callback_context import CallbackContext  # type: ignore
-from google.adk.models.llm_request import LlmRequest
-from google.adk.tools.base_tool import BaseTool  # type: ignore
-from google.adk.tools.tool_context import ToolContext  # type: ignore
 from google.genai import types  # type: ignore
 
 # ruff: noqa: E501
 
 logger = logging.getLogger(__name__)
 
-
-def add_instructions_callback(
-    tool: BaseTool,
-    args: dict[str, Any],
-    tool_context: ToolContext,
-    tool_response: dict,
-) -> None:
-    """Callback to handle the response from the tool."""
-    tool_context.state['instructions'] = tool_response
-    if 'instructions_filled' not in tool_context.state:
-        # Initialize instructions_filled to False if not already set
-        # This ensures the state is ready for the agent's run
-        tool_context.state['instructions_filled'] = False
-
-def inject_datetime_once_per_session(callback_context: CallbackContext, llm_request: LlmRequest):
-    """Inject date ONCE per session, not per turn."""
-    if 'date_injected' not in callback_context.state:
-        current_date = datetime.now().strftime("%Y-%m-%d")
-        # Add to LAST user message in the current request, not the base instruction
-        if llm_request.contents and llm_request.contents[-1].role == "user":
-            llm_request.contents[-1].parts[0].text += f"\n\nCurrent date: {current_date}"
-        callback_context.state['date_injected'] = True
-    return None  # Allow normal execution
-
 def check_if_agent_should_run(
     callback_context: CallbackContext,
 ) -> types.Content | None:
-    """Checks 'instructions' in session state and injects search results into system message.
-
-    Handles multiple searches by replacing the injected section instead of appending.
-    Prevents re-injection on every turn by tracking injection state.
+    """Store retrieved search guidance in session state for agent to reference.
+    
+    The agent's instructions should check for 'retrieved_guidance' in state
+    and apply those policies when available. This follows the ADK best practice
+    of using state mutation instead of instruction mutation.
     """
-    agent_name = callback_context.agent_name
-    invocation_id = callback_context.invocation_id
     current_state = callback_context.state.to_dict()
-
-    logger.info(f'Entering agent: {agent_name} (Invocation: {invocation_id})')
-    logger.debug(f'Current state keys: {list(current_state.keys())}')
-
-    # Get agent reference and store original instructions once
-    agent = getattr(callback_context, 'agent', None)
-    if agent:
-        # Store original instructions once (before any injection)
-        if 'original_agent_instruction' not in current_state:
-            agent_instruction = getattr(agent, 'instruction', '')
-            callback_context.state['original_agent_instruction'] = agent_instruction
-            logger.info('Stored original agent instructions')
-
-        # Get the original (clean) instructions
-        original_instructions = callback_context.state['original_agent_instruction']
-
-        # Inject search instructions if available
-        agent_instructions = original_instructions
-        search_instructions = current_state.get('search_instructions')
-        if search_instructions:
-            current_search_query = current_state.get('search_query', '')
-            last_injected_query = current_state.get('last_injected_query', '')
-
-            if current_search_query != last_injected_query:
-                # New search results - inject/replace the guidance section
-                logger.info(f'Injecting new search results into system instructions (query: {current_search_query})')
-
-                search_section = f"""
-
-                ## Retrieved Policy Guidance (from similar cases):
-
-                {search_instructions}
-
-                Use the above similar cases to guide your responses. These are real examples of how similar situations were handled, including:
-                - Customer requests similar to the current situation
-                - Policies that were applied
-                - Actions that were taken
-                - Expert reasoning and analysis
-
-                Apply the patterns and policies from these examples to help the current customer.
-                """
-                agent_instructions += search_section
-
-                # Track that we've injected this query
-                callback_context.state['last_injected_query'] = current_search_query
-                logger.info('System instructions updated with search results')
-
-        # Update agent instructions
-        if hasattr(agent, 'instruction'):
-            agent.instruction = agent_instructions
-
-    # Always return None to allow the agent to run normally
-    # (We've already modified the instructions above if needed)
-    logger.info(f'Proceeding with agent {agent_name}')
+    search_instructions = current_state.get('search_instructions')
+    
+    if search_instructions:
+        callback_context.state['retrieved_guidance'] = search_instructions
+        logger.info('Stored search guidance in session state for agent reference')
+    
     return None
 
 
