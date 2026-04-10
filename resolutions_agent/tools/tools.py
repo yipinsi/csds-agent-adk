@@ -8,7 +8,7 @@ for stateful memory management instead of relying on LLM JSON parsing.
 
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Dict
 
@@ -224,8 +224,6 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
         "escalation_risk": order_summary.get("escalation_risk", False),
-        "cached_full_order": None,  # Populated on first fetch by verify_zip_code
-        "cache_timestamp": None,    # Set when cache is populated
     }
     # ATOMIC: Single write to session state (not multiple per-field writes)
     session_like.state["orders"] = orders
@@ -510,14 +508,14 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
     logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
 
     try:
-        # Retrieve stored order info — fall back to fresh API fetch if not in memory
+        # Retrieve stored order info — fall back to a fresh API fetch if not in memory.
         try:
             stored_order = _get_stored_order_info(tool_context, order_id)
         except ValueError:
             logger.warning(f"Order {order_id} not in session memory, fetching from API")
             stored_order = None
 
-        # Check if already verified
+        # Reuse verified state when identity was already confirmed earlier in the session.
         if stored_order and stored_order.get("zip_verified"):
             logger.info(f"Order {order_id} zip already verified previously")
             return {
@@ -528,24 +526,8 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "message": "Zip code already verified for this order."
             }
 
-        cached_order = stored_order.get("cached_full_order") if stored_order else None
-        cache_timestamp = stored_order.get("cache_timestamp") if stored_order else None
-
-        if cached_order and cache_timestamp:
-            try:
-                cache_time = datetime.fromisoformat(cache_timestamp)
-                if (datetime.now() - cache_time) < timedelta(minutes=30):
-                    logger.info(f"Using cached order data for {order_id} (age < 30 minutes)")
-                    full_order_data = cached_order
-                else:
-                    logger.info(f"Cache expired for {order_id}, fetching fresh data")
-                    full_order_data = get_order_by_id(order_id)
-            except Exception as e:
-                logger.warning(f"Error validating cache timestamp: {e}, fetching fresh")
-                full_order_data = get_order_by_id(order_id)
-        else:
-            logger.info(f"No cached order data for {order_id}, fetching from API")
-            full_order_data = get_order_by_id(order_id)
+        logger.info(f"Fetching order data from API for zip verification: {order_id}")
+        full_order_data = get_order_by_id(order_id)
 
         order_zip = full_order_data.get("order", {}).get("zipCode")
 
@@ -569,8 +551,6 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "tracking_info": order_summary.get("tracking_info", []),
                 "zip_verified": True,
                 "verified_zip": zip_code,
-                "cached_full_order": full_order_data,  # Cache for potential reuse
-                "cache_timestamp": datetime.now().isoformat(),
             })
             logger.info(f"Updated order {order_id})")
 
@@ -720,7 +700,10 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
 # ==== RETURN INITIATION TOOL ====
 
 def verify_return_eligibility(
-    order_id: str, zip_code: str, reason: str = "Customer Choice Buyer Remorse", tool_context: ToolContext = None
+    order_id: str,
+    zip_code: str,
+    tool_context: ToolContext,
+    reason: str = "Customer Choice Buyer Remorse",
 ) -> Dict[str, Any]:
     """Verify return eligibility via Returns API. Requires check_order_status first.
 
