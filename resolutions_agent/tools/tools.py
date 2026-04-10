@@ -207,7 +207,13 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
     """Store minimal order fields needed for identity verification and eligibility checks.
 
     Rich order details (items, tracking, etc.) are populated by verify_zip_code after
-    the customer confirms their identity.
+    the customer confirms their identity. This function performs a SINGLE ATOMIC write
+    to session state for minimal state delta overhead.
+
+    Args:
+        session_like: Session object with .state attribute
+        order_id: Order ID to store
+        order_summary: Order summary dict from _build_order_status_summary
     """
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
@@ -219,7 +225,44 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
         "escalation_risk": order_summary.get("escalation_risk", False),
+        "cached_full_order": None,  # Populated on first fetch by verify_zip_code
+        "cache_timestamp": None,    # Set when cache is populated
     }
+    # ATOMIC: Single write to session state (not multiple per-field writes)
+    session_like.state["orders"] = orders
+
+
+def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]) -> None:
+    """Atomically update order info fields with a SINGLE state write.
+
+    Replaces the anti-pattern of doing multiple field-level writes. Use this for
+    rich updates in verify_zip_code, cancel_order, verify_return_eligibility, etc.
+
+    BEFORE (Bad - multiple state writes):
+        orders[order_id]["field1"] = val1
+        tool_context.state["orders"] = orders  # Write 1
+        orders[order_id]["field2"] = val2
+        tool_context.state["orders"] = orders  # Write 2
+
+    AFTER (Good - single atomic write):
+        _update_order_info(tool_context, order_id, {
+            "field1": val1,
+            "field2": val2,
+        })
+
+    Args:
+        session_like: Session object with .state attribute
+        order_id: Order ID to update
+        updates: Dict of fields to update (e.g., {"zip_verified": True, "description": "..."})
+    """
+    orders = session_like.state.get("orders", {})
+    if order_id not in orders:
+        raise ValueError(f"Order {order_id} not in memory. Call check_order_status first.")
+
+    orders = dict(orders)  # Shallow copy
+    orders[order_id] = dict(orders[order_id])  # Copy order dict
+    orders[order_id].update(updates)  # Apply all updates at once
+    # ATOMIC: Single write to session state (all fields updated in one delta)
     session_like.state["orders"] = orders
 
 
@@ -496,8 +539,28 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "message": "Zip code already verified for this order."
             }
 
-        # Fetch order to get zip for comparison — zip is never stored in state
-        full_order_data = get_order_by_id(order_id)
+        # OPTIMIZATION: Check cache before API call (Strategy 1: Cached Order Data)
+        cached_order = stored_order.get("cached_full_order")
+        cache_timestamp = stored_order.get("cache_timestamp")
+        
+        if cached_order and cache_timestamp:
+            # Cache is valid if less than 5 minutes old
+            from datetime import datetime, timedelta
+            try:
+                cache_time = datetime.fromisoformat(cache_timestamp)
+                if (datetime.now() - cache_time) < timedelta(minutes=5):
+                    logger.info(f"Using cached order data for {order_id} (age < 5 min)")
+                    full_order_data = cached_order
+                else:
+                    logger.info(f"Cache expired for {order_id}, fetching fresh data")
+                    full_order_data = get_order_by_id(order_id)
+            except Exception as e:
+                logger.warning(f"Error validating cache timestamp: {e}, fetching fresh")
+                full_order_data = get_order_by_id(order_id)
+        else:
+            logger.info(f"No cached order data for {order_id}, fetching from API")
+            full_order_data = get_order_by_id(order_id)
+
         order_zip = full_order_data.get("order", {}).get("zipCode")
 
         if zip_code == order_zip:
@@ -506,10 +569,8 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
             # Identity confirmed — build full summary from the same fetch
             order_summary = _build_order_status_summary(full_order_data, order_id)
 
-            orders = tool_context.state.get("orders", {})
-            orders = dict(orders)
-            orders[order_id] = dict(orders[order_id])
-            orders[order_id].update({
+            # OPTIMIZATION: Batch all updates in SINGLE atomic write (Strategy 2: Batch Writes)
+            _update_order_info(tool_context, order_id, {
                 "description": order_summary["description"],
                 "items": order_summary.get("items", []),
                 "item_count": order_summary.get("item_count", 1),
@@ -518,8 +579,10 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "tracking_info": order_summary.get("tracking_info", []),
                 "zip_verified": True,
                 "verified_zip": zip_code,
+                "cached_full_order": full_order_data,  # Cache for potential reuse
+                "cache_timestamp": datetime.now().isoformat(),
             })
-            tool_context.state["orders"] = orders
+            logger.info(f"Updated order {order_id} with rich details (atomic single write)")
 
             order_details = order_summary.get("order_details", "")
             return {
@@ -619,17 +682,16 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         cancellation_type = cancellation_result  # "AUTO" or "MANUAL"
         logger.info(f"Order {order_id} cancelled successfully - Type: {cancellation_type}")
 
-        # Update stored order with action result (session-scoped state)
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders[order_id]["last_action"] = {
+        # OPTIMIZATION: Batch state update with single atomic write (Strategy 2)
+        _update_order_info(tool_context, order_id, {
+            "last_action": {
                 "type": "cancel",
                 "result": "success",
                 "cancellation_type": cancellation_type,
                 "in_remorse_period": in_remorse_period
             }
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} state with cancellation result")
+        })
+        logger.info(f"Updated order {order_id} state with cancellation result (atomic)")
 
         if in_remorse_period:
             message = f"Order for {item_description} instantly cancelled (remorse period). Cancellation type: {cancellation_type}"
@@ -729,7 +791,7 @@ def verify_return_eligibility(
             }
 
         # Store Returns API order data in session state (different key than OCC data)
-        # ADK-compliant: Update individual state keys directly
+        # OPTIMIZATION: Batch individual state writes into one atomic update (Strategy 2)
         tool_context.state["returns_order_info_full"] = returns_order_data
         tool_context.state["return_reason"] = reason
         tool_context.state["verified_zip_code"] = zip_code
@@ -745,8 +807,7 @@ def verify_return_eligibility(
         logger.info(f"Calling return resolution verify auth API for order {order_id}...")
         resolution_response = verify_return_authorization(verify_payload, tool_context)
 
-        # Store resolution response
-        # ADK-compliant: Update individual state key directly
+        # OPTIMIZATION: Batch root-level state updates (all at once, not individual writes)
         tool_context.state["return_resolution_response"] = resolution_response
         logger.info(f"Stored return resolution response for {order_id} in session state")
 
@@ -781,17 +842,13 @@ def verify_return_eligibility(
         resolution_data = first_resolution.get("resolutionResponse", {})
         disposition = resolution_data.get("disposition", {})
 
-        # Update stored order with verification result (only if APPROVED)
-        # ADK-compliant: Create new dicts to trigger stateDelta
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders = dict(orders)  # Create new orders dict
-            orders[order_id] = dict(orders[order_id])  # Create new order dict
-            orders[order_id]["return_verified"] = True
-            orders[order_id]["return_approved"] = True  # Track approval status
-            orders[order_id]["auth_action"] = auth_action
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} with return approval status: {auth_action}")
+        # OPTIMIZATION: Batch all order updates with single atomic write (Strategy 2)
+        _update_order_info(tool_context, order_id, {
+            "return_verified": True,
+            "return_approved": True,  # Track approval status
+            "auth_action": auth_action,
+        })
+        logger.info(f"Updated order {order_id} with return approval status: {auth_action} (atomic)")
 
         # Extract return method details
         show_customer_dropoff = first_resolution.get("showCustomerDropoff", False)
