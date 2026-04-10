@@ -340,7 +340,7 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
         # Build message
         if len(formatted_products) == 1:
             prod = formatted_products[0]
-            message = f"Found 1 product at store {store_id}:\n{prod['brand']} {prod['name']}"
+            message = f"Found 1 product:\n{prod['brand']} {prod['name']}"
             if prod.get('model_number'):
                 message += f" (Model: {prod['model_number']})"
         else:
@@ -351,7 +351,7 @@ def search_products_by_name(product_query: str, store_id: str, tool_context: Too
                 else:
                     product_list.append(f"- {prod['name']}")
             message = (
-                f"Found {len(formatted_products)} products at store {store_id}:\n" +
+                f"Found {len(formatted_products)} products:\n" +
                 "\n".join(product_list)
             )
 
