@@ -552,7 +552,7 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "zip_verified": True,
                 "verified_zip": zip_code,
             })
-            logger.info(f"Updated order {order_id})")
+            logger.info(f"Updated order {order_id}")
 
             order_details = order_summary.get("order_details", "")
             return {
