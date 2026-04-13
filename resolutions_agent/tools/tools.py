@@ -224,6 +224,9 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
         "escalation_risk": order_summary.get("escalation_risk", False),
+        # Store zip from the first API fetch so verify_zip_code can compare locally
+        # without a second get_order_by_id() call. Server-side session state only.
+        "zip_code": order_summary.get("zip_code"),
     }
     # ATOMIC: Single write to session state (not multiple per-field writes)
     session_like.state["orders"] = orders
@@ -526,18 +529,40 @@ def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> 
                 "message": "Zip code already verified for this order."
             }
 
-        logger.info(f"Fetching order data from API for zip verification: {order_id}")
-        full_order_data = get_order_by_id(order_id)
+        # Fast path: zip was stored during check_order_status — no second API call needed.
+        stored_zip = stored_order.get("zip_code") if stored_order else None
+        if stored_order and stored_zip:
+            if zip_code == stored_zip:
+                logger.info(f"Zip verified against stored state for order {order_id} (no API call)")
+                _update_order_info(tool_context, order_id, {
+                    "zip_verified": True,
+                    "verified_zip": zip_code,
+                })
+                order_details = stored_order.get("order_details", "")
+                return {
+                    "success": True,
+                    "verified": True,
+                    "order_id": order_id,
+                    "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
+                }
+            else:
+                logger.warning(f"Zip code verification failed for order {order_id}")
+                return {
+                    "success": False,
+                    "verified": False,
+                    "order_id": order_id,
+                    "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
+                }
 
+        # Slow path: zip not in state (e.g. session lost) — fall back to API.
+        logger.info(f"Zip not in session state for {order_id}, fetching from API")
+        full_order_data = get_order_by_id(order_id)
         order_zip = full_order_data.get("order", {}).get("zipCode")
 
         if zip_code == order_zip:
-            logger.info(f"Zip code verified successfully for order {order_id}")
-
-            # Identity confirmed — build full summary from the same fetch
+            logger.info(f"Zip code verified via API fallback for order {order_id}")
             order_summary = _build_order_status_summary(full_order_data, order_id)
 
-            # If order wasn't in memory (e.g. session state lost), seed it first
             if stored_order is None:
                 logger.info(f"Seeding order {order_id} into session state from API fetch")
                 _store_order_info(tool_context, order_id, order_summary)
