@@ -171,7 +171,7 @@ def after_agent_guardrails(
         # Find the final response or most recent agent text response
         last_matching_event = None
         target_event = None
-
+        logger.info(f"Scanning {len(events)} session events for agent output to redact")
         for event in events:
             # Check for final response first (preferred), but only if it is
             # clearly agent/model-authored output.
