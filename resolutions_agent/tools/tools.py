@@ -256,6 +256,7 @@ def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]
         order_id: Order ID to update
         updates: Dict of fields to update (e.g., {"zip_verified": True, "description": "..."})
     """
+    order_id = sanitize_order_number(order_id)
     orders = session_like.state.get("orders", {})
     if order_id not in orders:
         raise ValueError(f"Order {order_id} not in memory. Call check_order_status first.")
@@ -273,7 +274,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     Extracts only essential fields from the full order data to minimize tokens.
     Includes contextual information for building confirmation recaps.
 
-    Args
+    Args:
         full_data: Full order data from OCC API
         order_id: The order ID
 
