@@ -196,7 +196,7 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
         logger.info(f"Order {order_id} zip not verified yet")
         if zipcode == order_data.get("zip_code"):
             logger.info(f"Zip verified against API for order {order_id}")
-            _update_order_info(tool_context, order_id, {
+            _update_order_info(tool_context, order_id, {ca
                 "zip_verified": True,
             })
             return {
@@ -516,6 +516,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         Cancellation status If fails (already picked up/delivered), offer return eligibility check.
     """
     logger.info(f"Attempting to cancel order: {order_id}")
+    order_id = sanitize_order_number(order_id)
 
     try:
         # Retrieve stored order info from memory
@@ -632,7 +633,7 @@ def verify_return_eligibility(
         Eligibility status, return methods, resolution details.
     """
     logger.info(f'TOOL USED: verify_return_eligibility for order {order_id}, reason: {reason}')
-
+    order_id = sanitize_order_number(order_id)
     try:
         # First, check if order info exists (from check_order_status)
         stored_order = _get_stored_order_info(tool_context, order_id)
