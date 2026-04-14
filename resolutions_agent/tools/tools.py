@@ -198,6 +198,7 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
             logger.info(f"Zip verified against API for order {order_id}")
             _update_order_info(tool_context, order_id, {
                 "zip_verified": True,
+                "verified_zip": zipcode
             })
             return {
                 "success": True,
@@ -236,7 +237,7 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
         "description": order_summary["description"],
         "items": order_summary.get("items", []),
         "item_count": order_summary.get("item_count", 1),
-        "zip_code": order_summary.get("zip_code", "12345"),
+        "zip_code": order_summary.get("zip_code", None),
         "escalation_risk": order_summary.get("escalation_risk", False),        
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
         "can_cancel": order_summary["can_cancel"],
