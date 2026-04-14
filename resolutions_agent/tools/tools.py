@@ -194,9 +194,9 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
         }
     else:
         logger.info(f"Order {order_id} zip not verified yet")
-        if zipcode == order_data.get("zip_code"):
+        if order_data.get("zip_code") and zipcode == order_data.get("zip_code"):
             logger.info(f"Zip verified against API for order {order_id}")
-            _update_order_info(tool_context, order_id, {ca
+            _update_order_info(tool_context, order_id, {
                 "zip_verified": True,
             })
             return {
