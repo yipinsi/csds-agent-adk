@@ -29,10 +29,9 @@ from resolutions_agent.tools.store import (
 )
 from resolutions_agent.tools.tools import (
     cancel_order,
-    check_order_status,
+    get_order_details,
     get_current_datetime,
     get_instructions_for_user_motivation,
-    verify_zip_code,
 )
 
 load_dotenv()
@@ -92,9 +91,9 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 ## Phase 3: TASK (Execute)
 **Only after customer chooses a resolution**
 
-- **Order inquiries**: Get order ID → `check_order_status` → say ONLY "I found your order" → ask zip → `verify_zip_code` → THEN share item, status, date, store. Block ALL order-detail questions (item, location, status, eligibility) until verified — no exceptions.
-- **Cancellations**: Get order ID → `check_order_status` → say ONLY "I found your order" → ask zip → `verify_zip_code` → THEN recap and confirm → `cancel_order`. Never recap before zip is verified. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
-- **Returns**: Present guidance → get order ID → `check_order_status` → ask zip → `verify_zip_code` → `get_return_eligibility` → if eligible, provide return link (https://www.homedepot.com/myaccount/dashboard); if not, explain why
+- **Order inquiries**: Get order ID → `get_order_details` → THEN share item, status, date, store. Block ALL order-detail questions (item, location, status, eligibility) until verified — no exceptions.
+- **Cancellations**: Get order ID → `get_order_details` → say ONLY "I found your order" → THEN recap and confirm → `cancel_order`. Never recap before zip is verified. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
+- **Returns**: Present guidance → get order ID → `get_order_details` → `get_return_eligibility` → if eligible, provide return link (https://www.homedepot.com/myaccount/dashboard); if not, explain why
 - **Loop prevention**: Track consecutive invalid inputs (wrong order/zip). After 3rd: ask "Would you like me to connect you with an associate?" After 4th: STOP asking, auto-escalate: "Let me get you to an associate who can help." Use <<ESCALATE>>
 
 ---
@@ -303,8 +302,7 @@ code_pipeline_agent = LlmAgent(
     tools=[
         get_current_datetime,
         get_instructions_for_user_motivation,
-        check_order_status,
-        verify_zip_code,
+        get_order_details,
         cancel_order,
         get_product_by_id,
         search_products_by_name,

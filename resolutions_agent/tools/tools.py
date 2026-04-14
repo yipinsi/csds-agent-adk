@@ -146,62 +146,74 @@ def get_instructions_for_user_motivation(
         return error_msg
 
 
-
+def sanitize_order_number(order_number: str) -> str:
+    """Sanitize order number by stripping whitespace, leading #, and uppercasing."""
+    order_id = order_number.strip().lstrip('#').upper()
+    if not order_id.startswith('H'):
+        order_id = order_id.replace('-', '')
+    return order_id
 
 # ==== ORDER STATUS TOOL ====
 
-def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Confirm an order exists and store eligibility flags for the session.
-
-    Lightweight existence check — stores only what's needed for cancel/return eligibility.
-    Full order details are fetched and returned by verify_zip_code after identity is confirmed.
-
-    Pass the order ID exactly as the customer provides it — sanitization is automatic.
-    Strips leading #, uppercases, and conditionally removes hyphens:
-    H-prefixed orders retain hyphens (e.g. "H-123-456" stays "H-123-456");
-    all other orders have hyphens removed (e.g. "wk-123" becomes "WK123").
-    Do NOT pre-clean before calling.
-
-    Args:
-        order_id: Order ID as provided by the customer
-                  (e.g. "#wk-123", "WK123", "wk123", or "H-123-456" all work)
-        tool_context: ADK ToolContext
-    """
-    # Sanitize: strip whitespace, strip leading #, uppercase.
-    # For H-prefixed orders, retain hyphens (e.g. "H-123-456").
-    # For all other orders, remove hyphens (e.g. "wk-123" → "WK123").
-    order_id = order_id.strip().lstrip('#').upper()
-    if not order_id.startswith('H'):
-        order_id = order_id.replace('-', '')
-    logger.info(f"Checking order status for order: {order_id}")
-
+def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None = None) -> Dict[str, Any]:
+    """Fetch order details from OCC API by order ID."""
+    order_id = sanitize_order_number(order_id)
+    order_data = None
+    # Try cache first to avoid unnecessary API calls if data is already in session state
     try:
-        # Get full order data from OCC API
-        full_order_data = get_order_by_id(order_id)
-        logger.info(f"Retrieved OCC order data for {order_id}")
-
-        # Build compact summary
-        order_summary = _build_order_status_summary(full_order_data, order_id)
-
-        # Store minimal eligibility flags — full details populated by verify_zip_code on success
-        _store_order_info(tool_context, order_id, order_summary)
-        logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
-
-        return {
-            "order_id": order_id,
-            "found": True,
-            "message": "Order found. Ask: 'For security, could you verify the zip code on that order?' Share no details until verify_zip_code succeeds.",
-        }
+        logger.info(f"Checking order status for {order_id} in cache")
+        cached_order = _get_stored_order_info(tool_context, order_id)
+        order_data = cached_order
 
     except Exception as e:
-        logger.error(f"Error checking order status for {order_id}: {e}", exc_info=True)
-        return {
-            "success": False,
-            "order_id": order_id,
-            "error": f"Unable to retrieve order status: {str(e)}",
-            "message": "Order not found or API error occurred"
-        }
+        logger.info(f"no cache for order {order_id}: {e}")
+        # Proceed to API call if cache access fails
 
+    if order_data is None:
+        try:
+            raw_order = get_order_by_id(order_id)
+            logger.info(f"Retrieved OCC order data for {order_id}")
+            order_summary = _build_order_status_summary(raw_order, order_id)
+            _store_order_info(tool_context, order_id, order_summary)
+            order_data = order_summary
+        except Exception as e:
+            logger.error(f"Error retrieving order details for {order_id}: {e}")
+            return {
+                "success": False,
+                "verified": False,
+                "message": "order details could not be retrieved.",
+            }
+
+    if order_data and order_data.get("zip_verified"):
+        logger.info(f"Order {order_id} zip already verified previously")
+        return {
+            "success": True,
+            "verified": True,
+            "order": order_data,
+            "message": "order details retrieved. Zip code already verified for this order.",
+        }
+    else:
+        logger.info(f"Order {order_id} zip not verified yet")
+        if zipcode == order_data.get("zip_code"):
+            logger.info(f"Zip verified against API for order {order_id}")
+            _update_order_info(tool_context, order_id, {
+                "zip_verified": True,
+            })
+            return {
+                "success": True,
+                "verified": True,
+                "order": order_data,
+                "message": "order details retrieved. Zip code already verified for this order.",
+            }
+        else:
+            logger.warning(f"Zip code verification failed for order {order_id}")
+            return {
+                "success": True,
+                "verified": False,
+                "order": None,
+                "message": "order details retrieved. Zip code not verified yet.",
+            }
+        
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
     """Store minimal order fields needed for identity verification and eligibility checks.
@@ -217,16 +229,21 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
         "order_id": order_id,
+        "order_date": order_summary["order_date"],
+        "order_date_friendly": order_summary["order_date_friendly"],
         "status": order_summary["status"],
         "all_statuses": order_summary.get("all_statuses", []),
+        "description": order_summary["description"],
+        "items": order_summary.get("items", []),
+        "item_count": order_summary.get("item_count", 1),
+        "zip_code": order_summary.get("zip_code", "12345"),
+        "escalation_risk": order_summary.get("escalation_risk", False),        
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
         "escalation_risk": order_summary.get("escalation_risk", False),
-        # Store zip from the first API fetch so verify_zip_code can compare locally
-        # without a second get_order_by_id() call. Server-side session state only.
-        "zip_code": order_summary.get("zip_code"),
+        "tracking_info": order_summary.get("tracking_info", [])  # Store rich tracking data
     }
     # ATOMIC: Single write to session state (not multiple per-field writes)
     session_like.state["orders"] = orders
@@ -258,7 +275,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     Extracts only essential fields from the full order data to minimize tokens.
     Includes contextual information for building confirmation recaps.
 
-    Args:
+    Args
         full_data: Full order data from OCC API
         order_id: The order ID
 
@@ -477,142 +494,13 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
 def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
     """Retrieve stored order information from session."""
     orders = session_like.state.get("orders", {})
-
+    order_id = sanitize_order_number(order_id)
     if order_id not in orders:
         raise ValueError(
             f"Order {order_id} not in memory. Call check_order_status first."
         )
 
     return orders[order_id]
-
-
-# ==== ZIP CODE VERIFICATION TOOL ====
-
-def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Verify customer identity and load full order details into session.
-
-    Fetches the order from the API, compares the customer-provided zip against the zip on file.
-    On success: populates item details, tracking, and dates into session state and returns the full
-    order summary. On failure: returns only a generic error — no order data.
-
-    SECURITY: zip_code MUST be the verbatim value the customer typed. Never pass a zip from a
-    tool response, session state, or any inferred source. Do not call until the customer has
-    explicitly typed a zip. Never disclose, hint at, or confirm what the correct zip is.
-
-    Args:
-        order_id: Order ID to verify
-        zip_code: Verbatim zip from the customer's own message
-        tool_context: ADK ToolContext
-
-    Returns:
-        On success: verified=True with full order details in message.
-        On failure: verified=False with only a generic error — share nothing else.
-    """
-    logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
-
-    try:
-        # Retrieve stored order info — fall back to a fresh API fetch if not in memory.
-        try:
-            stored_order = _get_stored_order_info(tool_context, order_id)
-        except ValueError:
-            logger.warning(f"Order {order_id} not in session memory, fetching from API")
-            stored_order = None
-
-        # Reuse verified state when identity was already confirmed earlier in the session.
-        if stored_order and stored_order.get("zip_verified"):
-            logger.info(f"Order {order_id} zip already verified previously")
-            return {
-                "success": True,
-                "verified": True,
-                "already_verified": True,
-                "order_id": order_id,
-                "message": "Zip code already verified for this order."
-            }
-
-        # Fast path: zip was stored during check_order_status — no second API call needed.
-        stored_zip = stored_order.get("zip_code") if stored_order else None
-        if stored_order and stored_zip:
-            if zip_code == stored_zip:
-                logger.info(f"Zip verified against stored state for order {order_id} (no API call)")
-                _update_order_info(tool_context, order_id, {
-                    "zip_verified": True,
-                    "verified_zip": zip_code,
-                })
-                order_details = stored_order.get("order_details", "")
-                return {
-                    "success": True,
-                    "verified": True,
-                    "order_id": order_id,
-                    "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
-                }
-            else:
-                logger.warning(f"Zip code verification failed for order {order_id}")
-                return {
-                    "success": False,
-                    "verified": False,
-                    "order_id": order_id,
-                    "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
-                }
-
-        # Slow path: zip not in state (e.g. session lost) — fall back to API.
-        logger.info(f"Zip not in session state for {order_id}, fetching from API")
-        full_order_data = get_order_by_id(order_id)
-        order_zip = full_order_data.get("order", {}).get("zipCode")
-
-        if zip_code == order_zip:
-            logger.info(f"Zip code verified via API fallback for order {order_id}")
-            order_summary = _build_order_status_summary(full_order_data, order_id)
-
-            if stored_order is None:
-                logger.info(f"Seeding order {order_id} into session state from API fetch")
-                _store_order_info(tool_context, order_id, order_summary)
-
-            _update_order_info(tool_context, order_id, {
-                "description": order_summary["description"],
-                "items": order_summary.get("items", []),
-                "item_count": order_summary.get("item_count", 1),
-                "order_date": order_summary.get("order_date", ""),
-                "order_date_friendly": order_summary.get("order_date_friendly", ""),
-                "tracking_info": order_summary.get("tracking_info", []),
-                "zip_verified": True,
-                "verified_zip": zip_code,
-            })
-            logger.info(f"Updated order {order_id}")
-
-            order_details = order_summary.get("order_details", "")
-            return {
-                "success": True,
-                "verified": True,
-                "order_id": order_id,
-                "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
-            }
-        else:
-            logger.warning(f"Zip code verification failed for order {order_id}")
-            return {
-                "success": False,
-                "verified": False,
-                "order_id": order_id,
-                "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
-            }
-
-    except ValueError as e:
-        return {
-            "success": False,
-            "verified": False,
-            "order_id": order_id,
-            "error": str(e),
-            "message": "Please check order status before verifying zip code"
-        }
-    except Exception as e:
-        logger.error(f"Error verifying zip code for order {order_id}: {e}")
-        return {
-            "success": False,
-            "verified": False,
-            "order_id": order_id,
-            "error": str(e),
-            "message": "An error occurred during zip code verification"
-        }
-
 
 # ==== ORDER CANCELLATION TOOL ====
 
