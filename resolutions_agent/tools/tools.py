@@ -217,10 +217,7 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
         
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
-    """Store minimal order fields needed for identity verification and eligibility checks.
-
-    Rich order details (items, tracking, etc.) are populated by verify_zip_code after
-    the customer confirms their identity.
+    """Store order fields needed for identity verification and eligibility checks.
 
     Args:
         session_like: Session object with .state attribute
@@ -253,7 +250,7 @@ def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str,
 def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]) -> None:
     """Atomically update order info fields with a SINGLE state write.
 
-    Use this for rich updates in verify_zip_code, cancel_order, verify_return_eligibility, etc.
+    Use this for rich updates in cancel_order, verify_return_eligibility, etc.
     Args:
         session_like: Session object with .state attribute
         order_id: Order ID to update
@@ -487,7 +484,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         },
         "can_cancel": can_cancel,
         "can_return": can_return,
-        "order_details": status_message,  # Rich content — session state only, surfaced by verify_zip_code
+        "order_details": status_message,
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 
