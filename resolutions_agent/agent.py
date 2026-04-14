@@ -309,13 +309,8 @@ code_pipeline_agent = LlmAgent(
         get_return_eligibility,
         get_store_by_id,
         search_stores_by_zipcode,
-        # Debug tools (remove in production)
-        # debug_show_state,
-        # debug_show_orders,
-        # debug_raw_state_access,
     ],
     before_agent_callback=_before_agent_callback,
-    # after_tool_callback removed - state is now managed directly in tools
     after_model_callback=after_model_usage_logger,
     after_agent_callback=after_agent_guardrails,
     generate_content_config=GenerateContentConfig(
