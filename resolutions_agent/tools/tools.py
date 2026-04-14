@@ -204,7 +204,7 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
                 "success": True,
                 "verified": True,
                 "order": order_data,
-                "message": "order details retrieved. Zip code already verified for this order.",
+                "message": "order details retrieved. Zip code verified for this order.",
             }
         else:
             logger.warning(f"Zip code verification failed for order {order_id}")
@@ -618,7 +618,7 @@ def verify_return_eligibility(
     tool_context: ToolContext,
     reason: str = "Customer Choice Buyer Remorse",
 ) -> Dict[str, Any]:
-    """Verify return eligibility via Returns API. Requires check_order_status first.
+    """Verify return eligibility via Returns API. order to be in state
 
     Validates zip and calls Returns API to check eligibility.
 
