@@ -194,18 +194,27 @@ def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None
         }
     else:
         logger.info(f"Order {order_id} zip not verified yet")
-        if order_data.get("zip_code") and zipcode == order_data.get("zip_code"):
-            logger.info(f"Zip verified against API for order {order_id}")
-            _update_order_info(tool_context, order_id, {
-                "zip_verified": True,
-                "verified_zip": zipcode
-            })
-            return {
-                "success": True,
-                "verified": True,
-                "order": order_data,
-                "message": "order details retrieved. Zip code verified for this order.",
-            }
+        if order_data.get("zip_code"):
+            if zipcode == order_data.get("zip_code"):
+                logger.info(f"Zip verified against API for order {order_id}")
+                _update_order_info(tool_context, order_id, {
+                    "zip_verified": True,
+                    "verified_zip": zipcode
+                })
+                return {
+                    "success": True,
+                    "verified": True,
+                    "order": order_data,
+                    "message": "order details retrieved. Zip code verified for this order.",
+                }
+            else:
+                logger.warning(f"Zip code verification failed against API for order {order_id}")
+                return {
+                    "success": False,
+                    "verified": False,
+                    "order": order_data,
+                    "message": "order details retrieved. Zip code verification failed. Please verify the customer's zip code.",
+                }
         else:
             logger.warning(f"Zip code verification failed for order {order_id}")
             return {
