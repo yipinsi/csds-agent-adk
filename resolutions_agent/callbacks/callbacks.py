@@ -26,6 +26,8 @@ def check_if_agent_should_run(
     
     if search_instructions:
         callback_context.state['retrieved_guidance'] = search_instructions
+        # Clear the original search_instructions to avoid confusion and ensure single-use retrieval
+        callback_context.state['search_instructions'] = None
         logger.info('Stored search guidance in session state for agent reference')
     
     return None
