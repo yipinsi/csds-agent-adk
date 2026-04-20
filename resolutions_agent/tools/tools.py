@@ -267,7 +267,7 @@ def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]
     order_id = sanitize_order_number(order_id)
     orders = session_like.state.get("orders", {})
     if order_id not in orders:
-        raise ValueError(f"Order {order_id} not in memory. Call check_order_status first.")
+        raise ValueError(f"Order {order_id} not in memory. Call get_order_details first.")
 
     orders = dict(orders)  # Shallow copy
     orders[order_id] = dict(orders[order_id])  # Copy order dict
@@ -504,7 +504,7 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
     order_id = sanitize_order_number(order_id)
     if order_id not in orders:
         raise ValueError(
-            f"Order {order_id} not in memory. Call check_order_status first."
+            f"Order {order_id} not in memory. Call get_order_details first."
         )
 
     return orders[order_id]
@@ -512,7 +512,7 @@ def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
 # ==== ORDER CANCELLATION TOOL ====
 
 def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Cancel an order after check_order_status and zip verification.
+    """Cancel an order after get_order_details and zip verification.
 
     Args:
         order_id: Order ID to cancel
@@ -606,7 +606,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
             "success": False,
             "order_id": order_id,
             "error": str(e),
-            "message": "Please check order status before attempting cancellation"
+            "message": "check order with tool:get_order_details before attempting cancellation"
         }
     except Exception as e:
         logger.error(f"Error cancelling order {order_id}: {e}")
@@ -642,7 +642,6 @@ def verify_return_eligibility(
     logger.info(f'TOOL USED: verify_return_eligibility for order {order_id}, reason: {reason}')
     order_id = sanitize_order_number(order_id)
     try:
-        # First, check if order info exists (from check_order_status)
         stored_order = _get_stored_order_info(tool_context, order_id)
 
         # Get order details from lean storage
