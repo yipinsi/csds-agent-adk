@@ -626,7 +626,7 @@ def verify_return_eligibility(
     tool_context: ToolContext,
     reason: str = "Customer Choice Buyer Remorse",
 ) -> Dict[str, Any]:
-    """Verify return eligibility via Returns API. order to be in state
+    """Verify return eligibility via Returns API. Order must be in session state (call get_order_details first).
 
     Validates zip and calls Returns API to check eligibility.
 
@@ -681,13 +681,7 @@ def verify_return_eligibility(
                 'error': f'Returns API unavailable: {str(e)}',
                 'message': 'Unable to process return at this time. The order may not be eligible for return yet.'
             }
-
-        # Store Returns API order data in session state (different key than OCC data)
-        tool_context.state["returns_order_info_full"] = returns_order_data
-        tool_context.state["return_reason"] = reason
-        tool_context.state["verified_zip_code"] = zip_code
-        logger.info(f"Stored Returns API order details for {order_id} in session state")
-
+        
         # No additional validation needed - we already checked return_eligible_any_line above
         # The aggregate API provides clear boolean flags at the order level
 
