@@ -146,80 +146,133 @@ def get_instructions_for_user_motivation(
         return error_msg
 
 
-
+def sanitize_order_number(order_number: str) -> str:
+    """Sanitize order number by stripping whitespace, leading #, and uppercasing."""
+    order_id = order_number.strip().lstrip('#').upper()
+    if not order_id.startswith('H'):
+        order_id = order_id.replace('-', '')
+    return order_id
 
 # ==== ORDER STATUS TOOL ====
 
-def check_order_status(order_id: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Confirm an order exists and store eligibility flags for the session.
-
-    Lightweight existence check — stores only what's needed for cancel/return eligibility.
-    Full order details are fetched and returned by verify_zip_code after identity is confirmed.
-
-    Pass the order ID exactly as the customer provides it — sanitization is automatic.
-    Strips leading #, uppercases, and conditionally removes hyphens:
-    H-prefixed orders retain hyphens (e.g. "H-123-456" stays "H-123-456");
-    all other orders have hyphens removed (e.g. "wk-123" becomes "WK123").
-    Do NOT pre-clean before calling.
-
-    Args:
-        order_id: Order ID as provided by the customer
-                  (e.g. "#wk-123", "WK123", "wk123", or "H-123-456" all work)
-        tool_context: ADK ToolContext
-    """
-    # Sanitize: strip whitespace, strip leading #, uppercase.
-    # For H-prefixed orders, retain hyphens (e.g. "H-123-456").
-    # For all other orders, remove hyphens (e.g. "wk-123" → "WK123").
-    order_id = order_id.strip().lstrip('#').upper()
-    if not order_id.startswith('H'):
-        order_id = order_id.replace('-', '')
-    logger.info(f"Checking order status for order: {order_id}")
-
+def get_order_details(order_id: str, tool_context: ToolContext, zipcode:str|None = None) -> Dict[str, Any]:
+    """Fetch order details from OCC API by order ID."""
+    order_id = sanitize_order_number(order_id)
+    order_data = None
+    # Try cache first to avoid unnecessary API calls if data is already in session state
     try:
-        # Get full order data from OCC API
-        full_order_data = get_order_by_id(order_id)
-        logger.info(f"Retrieved OCC order data for {order_id}")
-
-        # Build compact summary
-        order_summary = _build_order_status_summary(full_order_data, order_id)
-
-        # Store minimal eligibility flags — full details populated by verify_zip_code on success
-        _store_order_info(tool_context, order_id, order_summary)
-        logger.info(f"Stored order {order_id} in session state - Status: {order_summary.get('status')}")
-
-        return {
-            "order_id": order_id,
-            "found": True,
-            "message": "Order found. Ask: 'For security, could you verify the zip code on that order?' Share no details until verify_zip_code succeeds.",
-        }
+        logger.info(f"Checking order status for {order_id} in cache")
+        cached_order = _get_stored_order_info(tool_context, order_id)
+        order_data = cached_order
 
     except Exception as e:
-        logger.error(f"Error checking order status for {order_id}: {e}", exc_info=True)
-        return {
-            "success": False,
-            "order_id": order_id,
-            "error": f"Unable to retrieve order status: {str(e)}",
-            "message": "Order not found or API error occurred"
-        }
+        logger.info(f"no cache for order {order_id}: {e}")
+        # Proceed to API call if cache access fails
 
+    if order_data is None:
+        try:
+            raw_order = get_order_by_id(order_id)
+            logger.info(f"Retrieved OCC order data for {order_id}")
+            order_summary = _build_order_status_summary(raw_order, order_id)
+            _store_order_info(tool_context, order_id, order_summary)
+            order_data = order_summary
+        except Exception as e:
+            logger.error(f"Error retrieving order details for {order_id}: {e}")
+            return {
+                "success": False,
+                "verified": False,
+                "message": "order details could not be retrieved.",
+            }
+
+    if order_data and order_data.get("zip_verified"):
+        logger.info(f"Order {order_id} zip already verified previously")
+        return {
+            "success": True,
+            "verified": True,
+            "order": order_data,
+            "message": "order details retrieved. Zip code already verified for this order.",
+        }
+    else:
+        logger.info(f"Order {order_id} zip not verified yet")
+        if order_data.get("zip_code"):
+            if zipcode == order_data.get("zip_code"):
+                logger.info(f"Zip verified against API for order {order_id}")
+                _update_order_info(tool_context, order_id, {
+                    "zip_verified": True,
+                    "verified_zip": zipcode
+                })
+                return {
+                    "success": True,
+                    "verified": True,
+                    "order": order_data,
+                    "message": "order details retrieved. Zip code verified for this order.",
+                }
+            else:
+                logger.warning(f"Zip code verification failed against API for order {order_id}")
+                return {
+                    "success": False,
+                    "verified": False,
+                    "order": order_data,
+                    "message": "order details retrieved. Zip code verification failed. Please verify the customer's zip code.",
+                }
+        else:
+            logger.warning(f"Zip code verification failed for order {order_id}")
+            return {
+                "success": True,
+                "verified": False,
+                "order": None,
+                "message": "order details retrieved. Zip code not verified yet.",
+            }
+        
 
 def _store_order_info(session_like: Any, order_id: str, order_summary: Dict[str, Any]) -> None:
-    """Store minimal order fields needed for identity verification and eligibility checks.
+    """Store order fields needed for identity verification and eligibility checks.
 
-    Rich order details (items, tracking, etc.) are populated by verify_zip_code after
-    the customer confirms their identity.
+    Args:
+        session_like: Session object with .state attribute
+        order_id: Order ID to store
+        order_summary: Order summary dict from _build_order_status_summary
     """
     orders = session_like.state.get("orders", {})
     orders[order_id] = {
         "order_id": order_id,
+        "order_date": order_summary["order_date"],
+        "order_date_friendly": order_summary["order_date_friendly"],
         "status": order_summary["status"],
         "all_statuses": order_summary.get("all_statuses", []),
+        "description": order_summary["description"],
+        "items": order_summary.get("items", []),
+        "item_count": order_summary.get("item_count", 1),
+        "zip_code": order_summary.get("zip_code", None),
         "has_mixed_statuses": order_summary.get("has_mixed_statuses", False),
         "can_cancel": order_summary["can_cancel"],
         "can_return": order_summary["can_return"],
         "in_remorse_period": order_summary["remorse_period"]["in_remorse_period"],
         "escalation_risk": order_summary.get("escalation_risk", False),
+        "tracking_info": order_summary.get("tracking_info", [])  # Store rich tracking data
     }
+    # ATOMIC: Single write to session state (not multiple per-field writes)
+    session_like.state["orders"] = orders
+
+
+def _update_order_info(session_like: Any, order_id: str, updates: Dict[str, Any]) -> None:
+    """Atomically update order info fields with a SINGLE state write.
+
+    Use this for rich updates in cancel_order, verify_return_eligibility, etc.
+    Args:
+        session_like: Session object with .state attribute
+        order_id: Order ID to update
+        updates: Dict of fields to update (e.g., {"zip_verified": True, "description": "..."})
+    """
+    order_id = sanitize_order_number(order_id)
+    orders = session_like.state.get("orders", {})
+    if order_id not in orders:
+        raise ValueError(f"Order {order_id} not in memory. Call get_order_details first.")
+
+    orders = dict(orders)  # Shallow copy
+    orders[order_id] = dict(orders[order_id])  # Copy order dict
+    orders[order_id].update(updates)  # Apply all updates at once
+    # ATOMIC: Single write to session state (all fields updated in one delta)
     session_like.state["orders"] = orders
 
 
@@ -362,7 +415,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
     item_status_label = STATUS_LABELS.get(item_status, item_status.replace("_", " ").title())
 
     # Build rich order details — stored in session, only surfaced after zip verification
-    status_message = f"Order {order_id}, placed {order_date_friendly}, status: {item_status_label} ({item_status})."
+    status_message = f"Order {order_id}, placed {order_date_friendly}, item: {item_description}. Status: {item_status_label} ({item_status})."
 
     if tracking_info:
         # Add rich tracking details from delivery_tracker_tabs or basic from tracker_tabs
@@ -440,7 +493,7 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
         },
         "can_cancel": can_cancel,
         "can_return": can_return,
-        "order_details": status_message,  # Rich content — session state only, surfaced by verify_zip_code
+        "order_details": status_message,
         "confirmation_recap": f"order {order_id}, placed {order_date_friendly}, for {item_description}"
     }
 
@@ -448,118 +501,18 @@ def _build_order_status_summary(full_data: Dict[str, Any], order_id: str) -> Dic
 def _get_stored_order_info(session_like: Any, order_id: str) -> Dict[str, Any]:
     """Retrieve stored order information from session."""
     orders = session_like.state.get("orders", {})
-
+    order_id = sanitize_order_number(order_id)
     if order_id not in orders:
         raise ValueError(
-            f"Order {order_id} not in memory. Call check_order_status first."
+            f"Order {order_id} not in memory. Call get_order_details first."
         )
 
     return orders[order_id]
 
-
-# ==== ZIP CODE VERIFICATION TOOL ====
-
-def verify_zip_code(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Verify customer identity and load full order details into session.
-
-    Fetches the order from the API, compares the customer-provided zip against the zip on file.
-    On success: populates item details, tracking, and dates into session state and returns the full
-    order summary. On failure: returns only a generic error — no order data.
-
-    SECURITY: zip_code MUST be the verbatim value the customer typed. Never pass a zip from a
-    tool response, session state, or any inferred source. Do not call until the customer has
-    explicitly typed a zip. Never disclose, hint at, or confirm what the correct zip is.
-
-    Args:
-        order_id: Order ID to verify
-        zip_code: Verbatim zip from the customer's own message
-        tool_context: ADK ToolContext
-
-    Returns:
-        On success: verified=True with full order details in message.
-        On failure: verified=False with only a generic error — share nothing else.
-    """
-    logger.info(f"TOOL USED: verify_zip_code for order {order_id}")
-
-    try:
-        # Retrieve stored order info
-        stored_order = _get_stored_order_info(tool_context, order_id)
-
-        # Check if already verified
-        if stored_order.get("zip_verified"):
-            logger.info(f"Order {order_id} zip already verified previously")
-            return {
-                "success": True,
-                "verified": True,
-                "already_verified": True,
-                "order_id": order_id,
-                "message": "Zip code already verified for this order."
-            }
-
-        # Fetch order to get zip for comparison — zip is never stored in state
-        full_order_data = get_order_by_id(order_id)
-        order_zip = full_order_data.get("order", {}).get("zipCode")
-
-        if zip_code == order_zip:
-            logger.info(f"Zip code verified successfully for order {order_id}")
-
-            # Identity confirmed — build full summary from the same fetch
-            order_summary = _build_order_status_summary(full_order_data, order_id)
-
-            orders = tool_context.state.get("orders", {})
-            orders = dict(orders)
-            orders[order_id] = dict(orders[order_id])
-            orders[order_id].update({
-                "description": order_summary["description"],
-                "items": order_summary.get("items", []),
-                "item_count": order_summary.get("item_count", 1),
-                "order_date": order_summary.get("order_date", ""),
-                "order_date_friendly": order_summary.get("order_date_friendly", ""),
-                "tracking_info": order_summary.get("tracking_info", []),
-                "zip_verified": True,
-                "verified_zip": zip_code,
-            })
-            tool_context.state["orders"] = orders
-
-            order_details = order_summary.get("order_details", "")
-            return {
-                "success": True,
-                "verified": True,
-                "order_id": order_id,
-                "message": f"Zip verified. You may now share order details with the customer.\n\n{order_details}",
-            }
-        else:
-            logger.warning(f"Zip code verification failed for order {order_id}")
-            return {
-                "success": False,
-                "verified": False,
-                "order_id": order_id,
-                "message": "The zip code you provided doesn't match our records. Please double-check and try again.",
-            }
-
-    except ValueError as e:
-        return {
-            "success": False,
-            "verified": False,
-            "order_id": order_id,
-            "error": str(e),
-            "message": "Please check order status before verifying zip code"
-        }
-    except Exception as e:
-        logger.error(f"Error verifying zip code for order {order_id}: {e}")
-        return {
-            "success": False,
-            "verified": False,
-            "order_id": order_id,
-            "error": str(e),
-            "message": "An error occurred during zip code verification"
-        }
-
-
 # ==== ORDER CANCELLATION TOOL ====
 
 def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dict[str, Any]:
-    """Cancel an order after check_order_status and zip verification.
+    """Cancel an order after get_order_details and zip verification.
 
     Args:
         order_id: Order ID to cancel
@@ -570,6 +523,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         Cancellation status If fails (already picked up/delivered), offer return eligibility check.
     """
     logger.info(f"Attempting to cancel order: {order_id}")
+    order_id = sanitize_order_number(order_id)
 
     try:
         # Retrieve stored order info from memory
@@ -618,18 +572,16 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
         cancellation_result = apply_order_cancellation(order_id)
         cancellation_type = cancellation_result  # "AUTO" or "MANUAL"
         logger.info(f"Order {order_id} cancelled successfully - Type: {cancellation_type}")
-
-        # Update stored order with action result (session-scoped state)
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders[order_id]["last_action"] = {
+        
+        _update_order_info(tool_context, order_id, {
+            "last_action": {
                 "type": "cancel",
                 "result": "success",
                 "cancellation_type": cancellation_type,
                 "in_remorse_period": in_remorse_period
             }
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} state with cancellation result")
+        })
+        logger.info(f"Updated order {order_id} state with cancellation result (atomic)")
 
         if in_remorse_period:
             message = f"Order for {item_description} instantly cancelled (remorse period). Cancellation type: {cancellation_type}"
@@ -654,7 +606,7 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
             "success": False,
             "order_id": order_id,
             "error": str(e),
-            "message": "Please check order status before attempting cancellation"
+            "message": "check order with tool:get_order_details before attempting cancellation"
         }
     except Exception as e:
         logger.error(f"Error cancelling order {order_id}: {e}")
@@ -669,11 +621,14 @@ def cancel_order(order_id: str, zip_code: str, tool_context: ToolContext) -> Dic
 # ==== RETURN INITIATION TOOL ====
 
 def verify_return_eligibility(
-    order_id: str, zip_code: str, reason: str = "Customer Choice Buyer Remorse", tool_context: ToolContext = None
+    order_id: str,
+    zip_code: str,
+    tool_context: ToolContext,
+    reason: str = "Customer Choice Buyer Remorse",
 ) -> Dict[str, Any]:
-    """Verify return eligibility via Returns API. Requires check_order_status first.
+    """Verify return eligibility via Returns API. Order must be in session state (call get_order_details first).
 
-    Validates zip, calls Returns API to check eligibility, stores resolution for create_return.
+    Validates zip and calls Returns API to check eligibility.
 
     Args:
         order_id: Order ID to verify
@@ -685,9 +640,8 @@ def verify_return_eligibility(
         Eligibility status, return methods, resolution details.
     """
     logger.info(f'TOOL USED: verify_return_eligibility for order {order_id}, reason: {reason}')
-
+    order_id = sanitize_order_number(order_id)
     try:
-        # First, check if order info exists (from check_order_status)
         stored_order = _get_stored_order_info(tool_context, order_id)
 
         # Get order details from lean storage
@@ -727,14 +681,7 @@ def verify_return_eligibility(
                 'error': f'Returns API unavailable: {str(e)}',
                 'message': 'Unable to process return at this time. The order may not be eligible for return yet.'
             }
-
-        # Store Returns API order data in session state (different key than OCC data)
-        # ADK-compliant: Update individual state keys directly
-        tool_context.state["returns_order_info_full"] = returns_order_data
-        tool_context.state["return_reason"] = reason
-        tool_context.state["verified_zip_code"] = zip_code
-        logger.info(f"Stored Returns API order details for {order_id} in session state")
-
+        
         # No additional validation needed - we already checked return_eligible_any_line above
         # The aggregate API provides clear boolean flags at the order level
 
@@ -744,9 +691,7 @@ def verify_return_eligibility(
         # Call return resolution verify auth API
         logger.info(f"Calling return resolution verify auth API for order {order_id}...")
         resolution_response = verify_return_authorization(verify_payload, tool_context)
-
-        # Store resolution response
-        # ADK-compliant: Update individual state key directly
+        
         tool_context.state["return_resolution_response"] = resolution_response
         logger.info(f"Stored return resolution response for {order_id} in session state")
 
@@ -781,17 +726,12 @@ def verify_return_eligibility(
         resolution_data = first_resolution.get("resolutionResponse", {})
         disposition = resolution_data.get("disposition", {})
 
-        # Update stored order with verification result (only if APPROVED)
-        # ADK-compliant: Create new dicts to trigger stateDelta
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders = dict(orders)  # Create new orders dict
-            orders[order_id] = dict(orders[order_id])  # Create new order dict
-            orders[order_id]["return_verified"] = True
-            orders[order_id]["return_approved"] = True  # Track approval status
-            orders[order_id]["auth_action"] = auth_action
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} with return approval status: {auth_action}")
+        _update_order_info(tool_context, order_id, {
+            "return_verified": True,
+            "return_approved": True,  # Track approval status
+            "auth_action": auth_action,
+        })
+        logger.info(f"Updated order {order_id} with return approval status: {auth_action}")
 
         # Extract return method details
         show_customer_dropoff = first_resolution.get("showCustomerDropoff", False)
@@ -852,171 +792,4 @@ def verify_return_eligibility(
             'message': 'Return verification error occurred'
         }
 
-
-def create_return(order_id: str, tool_context: ToolContext = None) -> Dict[str, Any]:
-    """Create the actual return after verification.
-
-    This tool:
-    1. Retrieves Returns API order data and resolution response from memory
-    2. Transforms data using create_return_mapper
-    3. Calls create-return API
-    4. Returns tracking number and confirmation
-
-    Args:
-        order_id: The order ID to create return for
-        tool_context: ADK ToolContext for state management
-
-    Returns:
-        Return creation confirmation with tracking details
-    """
-    logger.info(f'TOOL USED: create_return for order {order_id}')
-    logger.info(f"Creating return for order: {order_id}")
-
-    try:
-        # Validate that verify_return_eligibility was called first
-        returns_order_data = tool_context.state.get("returns_order_info_full")
-        resolution_response = tool_context.state.get("return_resolution_response")
-        verified_zip = tool_context.state.get("verified_zip_code")
-        logger.info(f"Retrieved return data from session state for order {order_id}")
-
-        # Validate stored order
-        stored_order = _get_stored_order_info(tool_context, order_id)
-        item_description = stored_order.get("description", "Unknown Item")
-
-        if not returns_order_data:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'No Returns API order data found in session',
-                'message': 'Please call verify_return_eligibility first before creating return'
-            }
-
-        if not resolution_response:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'No return resolution data found in session',
-                'message': 'Please call verify_return_eligibility first before creating return'
-            }
-
-        if not verified_zip:
-            return {
-                'success': False,
-                'order_id': order_id,
-                'error': 'Zip code not verified',
-                'message': 'Please verify return eligibility with zip code before creating return'
-            }
-
-        # CRITICAL CHECK: Verify the return was actually APPROVED
-        return_approved = stored_order.get("return_approved", False)
-        auth_action = stored_order.get("auth_action", "")
-
-        if not return_approved or auth_action != "APPROVED":
-            logger.error(f"Attempted to create return for {order_id} but return was not approved. Action: {auth_action}")
-            return {
-                'success': False,
-                'order_id': order_id,
-                'product': {"name": item_description},
-                'error': 'Return not approved',
-                'message': f'Cannot create return - the return authorization was not approved for this order. Please verify return eligibility first.'
-            }
-
-        # Import create return utilities
-        from ..utils.returns_api_client import create_return_request
-        from ..utils.create_return_mapper import transform_to_create_return_payload
-
-        # Transform to create return payload
-        logger.info(f"Transforming data to create return payload for order {order_id}...")
-        create_payload = transform_to_create_return_payload(
-            returns_order_data,
-            resolution_response
-        )
-
-        # Call create return API
-        logger.info(f"Calling create return API for order {order_id}...")
-        logger.info(f"Creating return label and processing refund authorization...")
-        create_response = create_return_request(create_payload, tool_context)
-        logger.info(f"Return created successfully for order {order_id}")
-
-        # Store create return response
-        # ADK-compliant: Update individual state key directly
-        tool_context.state["create_return_response"] = create_response
-        logger.info(f"Stored create return response for order {order_id} in session state")
-
-        # Extract key information
-        order_lines = create_response.get("orderLines", [])
-        first_line = order_lines[0] if order_lines else {}
-
-        tracking_number = first_line.get("trackingNumber", "N/A")
-        carrier = first_line.get("carrier", "N/A")
-        return_reference = create_response.get("extnReturnOrderReference", "N/A")
-        pickup_or_dropoff = first_line.get("pickOrDropOff", "CustomerDropOff")
-
-        # Get product description from stored data
-        item_description = stored_order.get("description", "Unknown Item")
-
-        # Determine return method for messaging
-        is_shipping = pickup_or_dropoff == "CustomerDropOff" and tracking_number != "N/A"
-
-        # Update stored order with return creation result
-        # ADK-compliant: Create new dicts to trigger stateDelta
-        orders = tool_context.state.get("orders", {})
-        if order_id in orders:
-            orders = dict(orders)  # Create new orders dict
-            orders[order_id] = dict(orders[order_id])  # Create new order dict
-            orders[order_id]["last_action"] = {
-                "type": "return",
-                "result": "success",
-                "tracking_number": tracking_number,
-                "return_reference": return_reference
-            }
-            tool_context.state["orders"] = orders
-            logger.info(f"Updated order {order_id} state with return creation result")
-
-        # Build appropriate message based on return method
-        if is_shipping:
-            message = (
-                f'All set! Your return has been created. '
-                f'You\'ll need to ship the {item_description} back using {carrier}. '
-                f'Your return reference number is {return_reference} and the shipping label tracking number is {tracking_number}. '
-                f'You\'ll receive a prepaid shipping label and detailed instructions via email shortly.'
-            )
-        else:
-            message = (
-                f'All set! Your return has been created. '
-                f'Return reference number: {return_reference}. '
-                f'You\'ll receive detailed instructions via email shortly on how to complete the return.'
-            )
-
-        return {
-            'success': True,
-            'order_id': order_id,
-            'product': {"name": item_description},
-            'status': 'RETURN_CREATED',
-            'return_reference': return_reference,
-            'tracking_number': tracking_number,
-            'carrier': carrier,
-            'pickup_or_dropoff': pickup_or_dropoff,
-            'is_shipping': is_shipping,
-            'message': message
-        }
-
-    except ValueError as e:
-        return {
-            'success': False,
-            'order_id': order_id,
-            'error': str(e),
-            'message': 'Please verify return eligibility before creating return'
-        }
-    except Exception as e:
-        logger.error(f"Error creating return for order {order_id}: {e}", exc_info=True)
-        return {
-            'success': False,
-            'order_id': order_id,
-            'error': str(e),
-            'message': 'Return creation error occurred'
-        }
-
-
 # ==== END OF TOOLS ====
-# Note: Qdrant RAG functions removed - now using Vertex AI Search (see vertex_search_client.py)

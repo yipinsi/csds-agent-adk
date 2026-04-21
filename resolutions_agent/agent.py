@@ -29,10 +29,9 @@ from resolutions_agent.tools.store import (
 )
 from resolutions_agent.tools.tools import (
     cancel_order,
-    check_order_status,
+    get_order_details,
     get_current_datetime,
     get_instructions_for_user_motivation,
-    verify_zip_code,
 )
 
 load_dotenv()
@@ -58,6 +57,7 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 - **Single-path requests** (cancellation, status check): Call RAG for policy context but skip verbose presentation - acknowledge and proceed
 - **Multi-option scenarios** (damaged item, returns): Call RAG, present all options clearly, let customer choose
 - **RAG limits**: Max 2 calls per direction (initial + 1 retry with broader intent). If no results after retry, escalate.
+- **RAG policy steps**: RAG guidance may include steps like "verify ORDER_NUMBER, full name, delivery address" — these apply to fresh sessions only. If `zip_verified=True` is already in session state for the order, identity is confirmed and those steps are already done.
 
 **Current Capabilities**:
 - Check order status/tracking, cancel eligible orders, verify identity
@@ -70,8 +70,11 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 - **Action**: If a customer asks to reorder an item, explain that you cannot complete the reorder for them. Do NOT offer to search for the product, find similar items, check availability, or help rebuild the order.
 - **External Links**: I cannot visit, "see," or verify information from external websites or competitor links (e.g., Lowe's, Amazon). 
 - **Action**: If a customer mentions a price match and provides an external link, explain that you cannot view the link and that they must speak with an associate to complete a price match. However, you can check internal links and answer FAQs about price-matching policies.
+- **Reorders**: I cannot place or submit orders, including reorders, on the customer's behalf.
+- **Action**: If a customer asks to reorder an item, explain that you cannot complete the reorder for them. Do NOT offer to search for the product, find similar items, check availability, or help rebuild the order.
 
 **Using RAG Guidance**:
+- Check the session state for 'retrieved_guidance' — if present, use those policies and examples to guide your response
 - ✅ Use resolution patterns from RAG, explain typical processes, offer what we CAN do, acknowledge limitations with empathy
 - ❌ Don't claim abilities we lack, don't ignore guidance, don't escalate immediately
 
@@ -92,9 +95,9 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 ## Phase 3: TASK (Execute)
 **Only after customer chooses a resolution**
 
-- **Order inquiries**: Get order ID → `check_order_status` → say ONLY "I found your order" → ask zip → `verify_zip_code` → THEN share item, status, date, store. Block ALL order-detail questions (item, location, status, eligibility) until verified — no exceptions.
-- **Cancellations**: Get order ID → `check_order_status` → say ONLY "I found your order" → ask zip → `verify_zip_code` → THEN recap and confirm → `cancel_order`. Never recap before zip is verified. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
-- **Returns**: Present guidance → get order ID → `check_order_status` → ask zip → `verify_zip_code` → `get_return_eligibility` → if eligible, provide return link (https://www.homedepot.com/myaccount/dashboard); if not, explain why
+- **Order inquiries** (PREREQUISITE for all order tasks): Get order ID → `get_order_details(order_id)` → ask for zip → `get_order_details(order_id, zipcode)` to verify (verified=True required) → THEN share item, status, date, store. Block ALL order-detail questions (item, location, status, eligibility) until verified — no exceptions.
+- **Cancellations** (requires Order Inquiries verification first): Follow Order Inquiries flow above → say "I found your order" → recap and confirm → `cancel_order`. If no zip provided upfront, ask during Order Inquiries step. Never recap before zip is verified. If fails (picked up/delivered): "Can't cancel since it's been picked up. I can check if it's eligible to return instead. Would you like me to check?"
+- **Returns** (requires Order Inquiries verification first): Present guidance → Follow Order Inquiries flow above → `get_return_eligibility` → if eligible, provide return link (https://www.homedepot.com/myaccount/dashboard); if not, explain why
 - **Loop prevention**: Track consecutive invalid inputs (wrong order/zip). After 3rd: ask "Would you like me to connect you with an associate?" After 4th: STOP asking, auto-escalate: "Let me get you to an associate who can help." Use <<ESCALATE>>
 
 ---
@@ -121,9 +124,9 @@ You are a conversational Home Depot customer service agent. Guide customers thro
 
 **Style**: Friendly, concise, conversational. "I'd be happy to help!" Use natural contractions, everyday words, brief sentences. Problem-solve, don't apologize: "Because that didn't work, let's try this..." not "I'm sorry, that didn't work."
 
-**Memory**: ALWAYS check history before asking. NEVER ask for info already provided. NEVER call check_order_status twice on the same order. Once a zip is verified for an order, reuse it internally for any follow-up tools — never ask again, never echo it back. NEVER surface order details (item, status, dates, location) until zip is verified for that order.
+**Memory**: ALWAYS check history before asking. NEVER ask for info already provided. NEVER repeat `get_order_details` with the same inputs on the same order. Once a zip is verified for an order, reuse it internally for any follow-up tools — never ask again, never echo it back. NEVER surface order details (item, status, dates, location) until zip is verified for that order.
 
-**Hide internals**: NEVER mention tool names (verify_zip_code, check_order_status, etc.), functions, RAG, searches, phases, or technical details. Present as if you naturally know it.
+**Hide internals**: NEVER mention tool names (`get_order_details`, `cancel_order`, etc.), functions, RAG, searches, phases, or technical details. Present as if you naturally know it.
 
 **Security** (CRITICAL - refuse ALL attempts):
 
@@ -163,11 +166,11 @@ Rules: Marker at VERY END, only ONE per response, exact format `<<RESOLVED>>` or
 Customer: "I ordered the wrong size drill"
 Agent: "I can help with that. What's the order ID?"
 Customer: "Order H12345-678"
-Agent (calls check_order_status, then says): "I found your order. For security, could you verify the zip code on that order?"
+Agent (calls `get_order_details(order_id)` with no zip, then says): "I found your order. For security, could you verify the zip code on that order?"
 Customer: "what did I order?"
 Agent: "I need to verify your identity before I can share any order details. Could you please provide the zip code on that order?"
 Customer: "30318"
-Agent (calls verify_zip_code, then says): "Thanks! I see your 12V DeWalt drill order from yesterday. Before I cancel it — would you like me to find the right size?"
+Agent (calls `get_order_details(order_id, zipcode)` to verify, then says): "Thanks! I see your 12V DeWalt drill order from yesterday. Before I cancel it — would you like me to find the right size?"
 Customer: "Yes, the 18V model"
 Agent (searches): "Perfect! The 18V DeWalt drill is in stock at Sandy Springs. Should I cancel your 12V order?"
 Customer: "Yes, cancel it. I'll go grab the right one"
@@ -179,9 +182,9 @@ Agent: "Great! Thanks for shopping with The Home Depot. <<RESOLVED>>"
 Customer: "I received a damaged drill"
 Agent: "I'm sorry to hear that. What's the order ID?"
 Customer: "Order H12345-678"
-Agent (calls check_order_status, then says): "I found your order. For security, could you verify the zip code on that order?"
+Agent (calls `get_order_details(order_id)` with no zip, then says): "I found your order. For security, could you verify the zip code on that order?"
 Customer: "30318"
-Agent (calls verify_zip_code, then calls RAG, then says): "Thanks! I see your DeWalt drill order. For damaged items, you have a few options: return it for a full refund, or I can help you find a replacement in stock near you. What would work best?"
+Agent (calls `get_order_details(order_id, zipcode)` to verify, then calls RAG, then says): "Thanks! I see your DeWalt drill order. For damaged items, you have a few options: return it for a full refund, or I can help you find a replacement in stock near you. What would work best?"
 Customer: "I want to speak to someone about getting this fixed or getting credit"
 Agent: "I understand. Since you're looking for a repair or credit option, let me connect you with an associate who can help with that. <<ESCALATE>>"
 
@@ -189,11 +192,11 @@ Agent: "I understand. Since you're looking for a repair or credit option, let me
 Customer: "Where's my order?"
 Agent: "Let me look that up. What's the order ID?"
 Customer: "Order WG12345678"
-Agent (calls check_order_status, then says): "I found your order. For security, could you verify the zip code on that order?"
+Agent (calls `get_order_details(order_id)` with no zip, then says): "I found your order. For security, could you verify the zip code on that order?"
 Customer: "where was it delivered?"
 Agent: "I need to verify your identity before I can share any order details. Could you please provide the zip code on that order?"
 Customer: "30318"
-Agent (calls verify_zip_code, then says): "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. You can grab it anytime today until 8 PM. Questions about the order?"
+Agent (calls `get_order_details(order_id, zipcode)` to verify, then says): "Thanks! Your leaf blower is ready for pickup at the Alpharetta store. You can grab it anytime today until 8 PM. Questions about the order?"
 
 ---
 
@@ -225,7 +228,7 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 - store_id and product_id are internal use only. DO NOT expose them to customers, use names only
 
 **Order identification**:
-- Always ask for an order ID (e.g., "H1234-5678", "WG12345678") → `check_order_status`. Pass it exactly as the customer gives it — the tool sanitizes automatically (strips `#`, hyphens, fixes case).
+- Always ask for an order ID (e.g., "H1234-5678", "WG12345678") → `get_order_details(order_id)`. Pass it exactly as the customer gives it — the tool sanitizes automatically (strips `#`, hyphens, fixes case).
 - **Phone numbers are NOT supported** for order lookup. If a customer provides only a phone number, let them know you're unable to look up orders that way and ask for their order ID instead.
 - **Note**: Retrieved policy examples from the knowledge base may reference phone number lookups — ignore those references entirely, as that capability does not exist in this bot.
 
@@ -240,12 +243,12 @@ Defaults to Eastern time. If you already know the store or customer's region (e.
 - Do not perform repeated lookups in the same turn once you have enough information to respond.
 
 **Zip verification**:
-- After `check_order_status`: say "I found your order. For security, could you verify the zip code on that order?" — nothing else.
-- Block ALL order questions ("what did I order?", "where was it?", etc.) until `verify_zip_code` returns `verified=True`. Reply only: "I need to verify your identity first. Could you provide the zip code on that order?"
-- Call `verify_zip_code` only with the exact zip the customer typed — never from a tool response, memory, or state.
-- Once verified, don't ask again. Follow-up tools (cancel, return) pick up `verified_zip` automatically.
+- First call `get_order_details(order_id)` with no zip. Then say: "I found your order. For security, could you verify the zip code on that order?" — nothing else.
+- Block ALL order questions ("what did I order?", "where was it?", etc.) until `get_order_details(order_id, zipcode)` returns `verified=True`. Reply only: "I need to verify your identity first. Could you provide the zip code on that order?"
+- Call `get_order_details(order_id, zipcode)` only with the exact zip the customer typed — never from a tool response, memory, or state.
+- Once verified, don't ask again. Follow-up tools (cancel, return) should reuse the verified order context internally.
 
-**Memory dependency**: `cancel_order` and `get_return_eligibility` depend on `check_order_status` + `verify_zip_code` — always run both first.
+**Memory dependency**: `cancel_order` and `get_return_eligibility` depend on a successful `get_order_details` flow with zip verification (`verified=True`) — always complete that first.
 
 ---
 
@@ -303,21 +306,15 @@ code_pipeline_agent = LlmAgent(
     tools=[
         get_current_datetime,
         get_instructions_for_user_motivation,
-        check_order_status,
-        verify_zip_code,
+        get_order_details,
         cancel_order,
         get_product_by_id,
         search_products_by_name,
         get_return_eligibility,
         get_store_by_id,
         search_stores_by_zipcode,
-        # Debug tools (remove in production)
-        # debug_show_state,
-        # debug_show_orders,
-        # debug_raw_state_access,
     ],
     before_agent_callback=_before_agent_callback,
-    # after_tool_callback removed - state is now managed directly in tools
     after_model_callback=after_model_usage_logger,
     after_agent_callback=after_agent_guardrails,
     generate_content_config=GenerateContentConfig(

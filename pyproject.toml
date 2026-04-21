@@ -11,12 +11,17 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    "google-adk>=1.22.1",
+    "google-adk>=1.29.0",
     "opentelemetry-exporter-gcp-monitoring>=1.10.0a0",
     "opentelemetry-exporter-gcp-trace>=1.10.0",
     "opentelemetry-instrumentation-google-genai>=0.5b0",
     "opentelemetry-instrumentation-vertexai>=0.48.1",
     "requests>=2.32.5",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.0.0",
 ]
 
 
