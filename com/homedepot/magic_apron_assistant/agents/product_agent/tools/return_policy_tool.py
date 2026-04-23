@@ -8,7 +8,8 @@ from com.homedepot.magic_apron_assistant.agents.product_agent.utils import Gener
 from com.homedepot.magic_apron_assistant.constants import Constants
 from com.homedepot.magic_apron_assistant.agents.product_agent.ProductAgentPrompts import (
     THD_RETURN_POLICY,
-    MAJOR_APPLIANCE_RETURN_POLICY, CONTEXTUALIZED_INSTRUCTIONS_PROMPT,
+    MAJOR_APPLIANCE_RETURN_POLICY,
+    CONTEXTUALIZED_INSTRUCTIONS_PROMPT,
 )
 from com.homedepot.magic_apron_assistant.external_services.rest.grounding.MerchInformationRetrieverService import (
     MerchInformationRetrieverService,
@@ -27,7 +28,6 @@ logger = logging.getLogger(__name__)
 # Parity constants with develop_reactagentsv2 implementation
 RETURN_AND_REFUND_POLICY_TOPIC = "return_and_refund_policy"
 NON_RETURNABLE = "Non-Returnable"
-
 
 
 async def _post_process_single_parent_chunk(parent_chunk_data: dict) -> str:
@@ -63,13 +63,14 @@ async def _concat_parent_chunks(data: dict) -> str:
         logger.error(f"Error in processing chunk data: {str(e)}", exc_info=True)
         raise e
 
+
 async def get_policy_and_customer_service_info(
     tool_context: ToolContext,
     store_zip: str,
     store_id: str,
     question: str,
     question_topic: POLICY_TOPICS,
-    item_id: Optional[str] = None
+    item_id: Optional[str] = None,
 ) -> str:
     """
     Retrieves policy details and relevant context from the knowledge base for various Home Depot policies
@@ -130,72 +131,113 @@ async def get_policy_and_customer_service_info(
         store_zip_str = str(store_zip) if store_zip is not None else None
 
         # Log the request
-        logger.info(f"[policy_and_customer_service_info] Fetching return policy for OMS_ID: {item_id}, Store_ID: {store_id}, Store_ZIP: {store_zip}")
+        logger.info(
+            f"[policy_and_customer_service_info] Fetching return policy for OMS_ID: {item_id}, Store_ID: {store_id}, Store_ZIP: {store_zip}"
+        )
 
-        tool_context.state["intent"].append(Constants.INTENT_POLICY_AND_CUSTOMER_SERVICE_INFO)
+        tool_context.state["intent"].append(
+            Constants.INTENT_POLICY_AND_CUSTOMER_SERVICE_INFO
+        )
 
-
-        policy_and_customer_service_topics = await PolicyDataManager.get_policy_data_from_redis()
+        policy_and_customer_service_topics = (
+            await PolicyDataManager.get_policy_data_from_redis()
+        )
         webpages_metadata = await PolicyDataManager.get_webpages_metadata_from_redis()
-        context = {"Additional Instructions": "".join(
-            policy_and_customer_service_topics[question_topic].get("additional_instructions", []))}
-        reference_ids = [ref["id"] for ref in policy_and_customer_service_topics[question_topic].get("references", [])]
+        topic_data = policy_and_customer_service_topics.get(question_topic, {})
+        context = {
+            "Additional Instructions": "".join(
+                topic_data.get("additional_instructions", [])
+            )
+        }
+        reference_ids = [ref["id"] for ref in topic_data.get("references", [])]
 
         # Special handling for return policy to add product-specific returnability
-        if (question_topic == RETURN_AND_REFUND_POLICY_TOPIC) and (item_id) and (item_id != "None"):
+        if (
+            (question_topic == RETURN_AND_REFUND_POLICY_TOPIC)
+            and (item_id)
+            and (item_id != "None")
+        ):
             # 1) Appliance check
-            appliance_info= await GenericUtils.is_major_appliance(item_id)
+            appliance_info = await GenericUtils.is_major_appliance(item_id)
             if appliance_info:
-                appliance_flag, product_label,store_sku, _,_,_ = appliance_info
+                appliance_flag, product_label, store_sku, _, _, _ = appliance_info
             else:
-                logger.info(f"No appliance info found or hidden item for OMS_ID: {item_id}")
+                logger.info(
+                    f"No appliance info found or hidden item for OMS_ID: {item_id}"
+                )
                 return "This item is currently unavailable"
 
             # 2) Item-level returnability
-            logger.info(f"Fetching return policy for OMS_ID: {item_id}, Store_ID: {store_id}, Store_ZIP: {store_zip}")
-            returnable = await GenericUtils.get_item_returnability(item_id, store_id, store_zip)
+            logger.info(
+                f"Fetching return policy for OMS_ID: {item_id}, Store_ID: {store_id}, Store_ZIP: {store_zip}"
+            )
+            returnable = await GenericUtils.get_item_returnability(
+                item_id, store_id, store_zip
+            )
             # Major Appliances has a different return policy to follow
             if (appliance_flag) and (returnable == NON_RETURNABLE):
                 question = f"Major Appliance Return Policy: {question}"
-            context["Additional Instructions"] = context["Additional Instructions"].replace("{oms_id}", str(item_id)).replace("{returnable}", returnable)
+            context["Additional Instructions"] = (
+                context["Additional Instructions"]
+                .replace("{oms_id}", str(item_id))
+                .replace("{returnable}", returnable)
+            )
 
         # Retrieve relevant reference documents
         try:
             # TODO: Remove the dictionary structure if unnecessary and replace/remove the feature switch
-            if await RehubConfigOrchestrator.is_feature_switch_enabled(FeatureSwitch.MERCH_INFORMATION_VECTORSTORE_POLICY_ENABLED):
-                retrieved_context = await MerchInformationRetrieverService.get_information_documents(
-                    query=question,
-                    doc_ids=reference_ids,
-                    doc_type="policy")
-            # Cleaning and concatenating parent chunks
+            if await RehubConfigOrchestrator.is_feature_switch_enabled(
+                FeatureSwitch.MERCH_INFORMATION_VECTORSTORE_POLICY_ENABLED
+            ):
+                retrieved_context = (
+                    await MerchInformationRetrieverService.get_information_documents(
+                        query=question, doc_ids=reference_ids, doc_type="policy"
+                    )
+                )
+                # Cleaning and concatenating parent chunks
                 processed_context = await _concat_parent_chunks(retrieved_context)
             else:
                 processed_context = "Document retrieval feature is disabled."
 
         except Exception as e:
-            logger.error(f"Error during document retrieval and processing: {str(e)}", exc_info=True)
+            logger.error(
+                f"Error during document retrieval and processing: {str(e)}",
+                exc_info=True,
+            )
             processed_context = "No relevant context found."
 
-        logger.info(f"Policy retrieval completed - Query: {question}, Doc IDs: {reference_ids}, Doc Type: policy")
+        logger.info(
+            f"Policy retrieval completed - Query: {question}, Doc IDs: {reference_ids}, Doc Type: policy"
+        )
         context["Reference"] = processed_context
 
         # Add reference URLs if available
         reference_urls = []
         for reference_id in reference_ids:
             if reference_id in webpages_metadata:
-                reference_urls.append(f"[{webpages_metadata[reference_id]['name']}]({webpages_metadata[reference_id]['url']})")
+                reference_urls.append(
+                    f"[{webpages_metadata[reference_id]['name']}]({webpages_metadata[reference_id]['url']})"
+                )
             else:
-                logger.info(f"Reference ID {reference_id} not found in WEBPAGES_METADATA.")
+                logger.info(
+                    f"Reference ID {reference_id} not found in WEBPAGES_METADATA."
+                )
         context["URLs"] = reference_urls
 
         contextualized_instructions = CONTEXTUALIZED_INSTRUCTIONS_PROMPT
 
-        contextualized_instructions = contextualized_instructions.replace("<CONTEXT_PLACEHOLDER>", str(context))
-        contextualized_instructions = contextualized_instructions.replace("<QUESTION_PLACEHOLDER>", str(question))
-
+        contextualized_instructions = contextualized_instructions.replace(
+            "<CONTEXT_PLACEHOLDER>", str(context)
+        )
+        contextualized_instructions = contextualized_instructions.replace(
+            "<QUESTION_PLACEHOLDER>", str(question)
+        )
 
         return contextualized_instructions
 
     except Exception as e:
-        logger.error(f"Error in Product Agent Tool: get_policy_and_customer_service_info. Error fetching context for {question_topic}: {str(e)}",  exc_info=True)
+        logger.error(
+            f"Error in Product Agent Tool: get_policy_and_customer_service_info. Error fetching context for {question_topic}: {str(e)}",
+            exc_info=True,
+        )
         return "Error : Failed to retrieve policy instructions and context."

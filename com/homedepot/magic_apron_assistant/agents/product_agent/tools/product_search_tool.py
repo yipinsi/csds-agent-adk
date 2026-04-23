@@ -30,7 +30,9 @@ from com.homedepot.magic_apron_assistant.utils.parallel_processing_utils.AsyncHt
 from com.homedepot.magic_apron_assistant.utils.parallel_processing_utils.AsyncUtilTasks import (
     AsyncUtilsTasks,
 )
-from com.homedepot.magic_apron_assistant.utils.common_utils.RehubConfigOrchestrator import RehubConfigOrchestrator
+from com.homedepot.magic_apron_assistant.utils.common_utils.RehubConfigOrchestrator import (
+    RehubConfigOrchestrator,
+)
 from com.homedepot.magic_apron_assistant.constants import FeatureSwitch
 from com.homedepot.magic_apron_assistant.agents.product_agent.utils.VectorSearchUtils import (
     VectorSearchConfig,
@@ -42,43 +44,42 @@ logger = logging.getLogger(__name__)
 
 
 async def get_product_search(
-    tool_context: ToolContext,
-    store_id: str,
-    store_zip: str,
-    search_term: str
+    tool_context: ToolContext, store_id: str, store_zip: str, search_term: str
 ) -> str:
     """
     Search the Home Depot product catalog for products matching a search query.
-    
+
     This tool searches the catalog and returns a **markdown table** (as a string). The table includes item_id, pricing, brand, name, ratings, reviews, favorites, and key attributes.
-    
+
     **When to Use This Tool:**
     - Customer asks to search for products (e.g., "find me some drills", "search for refrigerators")
     - Customer wants to browse a product category
     - Customer needs to compare multiple products
     - You need an item_id to call another tool (e.g., fulfillment, product details) but don't have one — search by product name first, then use the product_id from results
-    
+
     **Search Term Instructions:**
     - Use concise, direct keywords: "cordless drill", "ceiling fan", "kitchen faucet"
-    - Include brand if specified: "DeWalt drill", "GE refrigerator"  
+    - Include brand if specified: "DeWalt drill", "GE refrigerator"
     - Avoid verbose phrases: Use "deck framing hammer" instead of "hammer for building a deck"
     - You **MUST** generate search terms in ENGLISH only.
-    
+
     Args:
         store_id (str): The store identifier
         store_zip (str): The delivery zip code
         search_term (str): The keyword or phrase to search for in the product catalog
-        
+
     Returns:
         str: A markdown-formatted table string containing products with their attributes
-             
+
     Example Usage:
         >>> get_product_search(store_id="123", store_zip="90210", search_term="cordless drill")
         >>> get_product_search(store_id="123", store_zip="90210", search_term="stainless steel refrigerator")
     """
-    
+
     try:
-        logger.info(f"[get_product_search] Searching for: {search_term}, Store: {store_id}, Zip: {store_zip}")
+        logger.info(
+            f"[get_product_search] Searching for: {search_term}, Store: {store_id}, Zip: {store_zip}"
+        )
 
         tool_context.state["intent"].append(Constants.INTENT_SEARCH)
 
@@ -91,13 +92,16 @@ async def get_product_search(
         )
 
         search_results = await search_worker.search()
-        tool_context.state['search_results'] = search_results
+        tool_context.state["search_results"] = search_results
 
         return search_results
-    
+
     except Exception as e:
         error_msg = f"Error: Failed to get product search results."
-        logger.error(f"Error in Product Agent Tool: get_product_search. Error: {str(e)}", exc_info=True)
+        logger.error(
+            f"Error in Product Agent Tool: get_product_search. Error: {str(e)}",
+            exc_info=True,
+        )
         return error_msg
 
 
@@ -106,14 +110,14 @@ async def get_product_search_with_filter(
     store_id: str,
     store_zip: str,
     search_term: str,
-    filter_code: str
+    filter_code: str,
 ) -> str:
     """
     Search for products and apply a Polars DataFrame filter/sort expression.
-    
+
     Retrieves up to 96 products, applies the filter_code, returns up to 24 results as a markdown table.
     The filter expression operates on a Polars DataFrame named `df` and should return a filtered/sorted DataFrame.
-    
+
     **When to Use:**
     - Customer wants products filtered by price, rating, brand, or attributes
     - Customer wants sorted results (cheapest, highest rated, most reviewed)
@@ -121,10 +125,10 @@ async def get_product_search_with_filter(
 
     **Search Term Best Practices:**
     - Use concise, direct keywords: "cordless drill", "ceiling fan", "kitchen faucet"
-    - Include brand if specified: "DeWalt drill", "GE refrigerator"  
+    - Include brand if specified: "DeWalt drill", "GE refrigerator"
     - Avoid verbose phrases: Use "deck framing hammer" instead of "hammer for building a deck"
     - Focus on product type, not usage context
-    
+
     **Filter Code Syntax (Polars):**
     - Reference DataFrame: `df`
     - Reference columns: `pl.col('column_name')`
@@ -132,21 +136,21 @@ async def get_product_search_with_filter(
     - Brand filter: `df.filter(pl.col('brandName') == 'DeWalt')`
     - Sort by price: `df.sort('currentPrice', descending=False)`
     - Combined: `df.filter(pl.col('averageRating') >= 4.0).sort('currentPrice').head(10)`
-    
+
     **Available Columns:**
     product_id, currentPrice, originalPrice, brandName, productName, totalReviews, averageRating, numberOfFavorites
     (plus product-specific attributes like dimensions, colors, materials)
-    
+
     **Error Handling:**
     If filter fails, returns error message + 24 unfiltered results. Do NOT apologize for errors.
     Alternative: Use `get_product_search` with more specific search terms instead of complex filters.
-    
+
     Args:
         store_id: Store identifier
         store_zip: Delivery zip code
         search_term: Product keyword/phrase (concise, e.g., "drill", "ceiling fan")
         filter_code: One-line Polars expression (e.g., "df.filter(pl.col('currentPrice') < 100)")
-        
+
     Returns:
         str: Markdown table with up to 24 filtered products, or error + unfiltered results
 
@@ -171,13 +175,16 @@ async def get_product_search_with_filter(
         )
 
         search_results = await filter_worker.search()
-        tool_context.state['search_results'] = search_results
+        tool_context.state["search_results"] = search_results
 
         return search_results
-    
+
     except Exception as e:
         error_msg = f"Error: Failed to get product search with filter results."
-        logger.error(f"Error in Product Agent Tool: get_product_search_with_filter. Error: {str(e)}", exc_info=True)
+        logger.error(
+            f"Error in Product Agent Tool: get_product_search_with_filter. Error: {str(e)}",
+            exc_info=True,
+        )
         return error_msg
 
 
@@ -189,7 +196,7 @@ class ProductSearch:
     - Applying filters and sorts
     - Formatting results as markdown tables
     """
-    
+
     def __init__(
         self,
         search_term: str,
@@ -298,10 +305,10 @@ class ProductSearch:
     def l2_normalize(vector) -> np.ndarray:
         """
         L2 normalize a vector.
-        
+
         Args:
             vector: Input vector to normalize
-            
+
         Returns:
             L2 normalized vector
         """
@@ -311,17 +318,26 @@ class ProductSearch:
             return vector
         return vector / norm
 
-    async def _get_query_embedding(self, user_query: str, config: VectorSearchConfig) -> np.ndarray:
+    async def _get_query_embedding(
+        self, user_query: str, config: VectorSearchConfig
+    ) -> np.ndarray:
         """Generate embedding for user query using the SBERT model endpoint."""
-        
-        logger.info(f"Generating embedding for query: '{user_query}' using endpoint: {config.EMBEDDING_ENDPOINT_NAME}")
-        embedding_endpoint = aiplatform.Endpoint(endpoint_name=config.EMBEDDING_ENDPOINT_NAME)
-        response = await embedding_endpoint.predict_async(instances=[{"data": user_query}])
-        
-        normalized = ProductSearch.l2_normalize(response.predictions[0])
-        logger.info(f"Query embedding for '{user_query}': dim={len(normalized)}, first_10={normalized[:10].tolist()}, norm={float(np.linalg.norm(normalized)):.6f}")
-        return normalized
 
+        logger.info(
+            f"Generating embedding for query: '{user_query}' using endpoint: {config.EMBEDDING_ENDPOINT_NAME}"
+        )
+        embedding_endpoint = aiplatform.Endpoint(
+            endpoint_name=config.EMBEDDING_ENDPOINT_NAME
+        )
+        response = await embedding_endpoint.predict_async(
+            instances=[{"data": user_query}]
+        )
+
+        normalized = ProductSearch.l2_normalize(response.predictions[0])
+        logger.info(
+            f"Query embedding for '{user_query}': dim={len(normalized)}, first_10={normalized[:10].tolist()}, norm={float(np.linalg.norm(normalized)):.6f}"
+        )
+        return normalized
 
     async def _get_top_k_similar_attributes(
         self,
@@ -329,7 +345,7 @@ class ProductSearch:
         available_attributes: List[str],
         top_k: int = 10,
         score_threshold: float = 0.1,
-        config: Optional[VectorSearchConfig] = None
+        config: Optional[VectorSearchConfig] = None,
     ) -> List[Dict[str, Any]]:
         """
         Retrieve top K similar attributes to a user query using Vertex AI vector search with dynamic filtering.
@@ -381,31 +397,41 @@ class ProductSearch:
             start_embedding_time = time.time()
             query_embedding = await self._get_query_embedding(user_query, config)
             end_embedding_time = time.time()
-            logger.info(f"Generated query embedding in {end_embedding_time - start_embedding_time:.2f} seconds.")
+            logger.info(
+                f"Generated query embedding in {end_embedding_time - start_embedding_time:.2f} seconds."
+            )
 
             # Step 2: Use cached async vector search client when available
-            vector_search_client = VectorSearchClientManager.client or await setup_vector_search_async_client(config)
+            vector_search_client = (
+                VectorSearchClientManager.client
+                or await setup_vector_search_async_client(config)
+            )
 
             # Step 3: Build search request with dynamic restricts based on available attributes
-            neigh_count = int(config.NEIGHBOR_COUNT) if config.NEIGHBOR_COUNT is not None else top_k
-            min_score_threshold = float(config.SCORE_THRESHOLD) if config.SCORE_THRESHOLD is not None else score_threshold
+            neigh_count = (
+                int(config.NEIGHBOR_COUNT)
+                if config.NEIGHBOR_COUNT is not None
+                else top_k
+            )
+            min_score_threshold = (
+                float(config.SCORE_THRESHOLD)
+                if config.SCORE_THRESHOLD is not None
+                else score_threshold
+            )
 
             # Define the restriction
             query_filter = aiplatform_v1.IndexDatapoint.Restriction(
-                namespace="attribute_name",
-                allow_list=available_attributes
+                namespace="attribute_name", allow_list=available_attributes
             )
 
             # Restricts are applied to the DATAPOINT
             datapoint = aiplatform_v1.IndexDatapoint(
-                feature_vector=query_embedding,
-                restricts=[query_filter]
+                feature_vector=query_embedding, restricts=[query_filter]
             )
 
             # Query object is now clean and valid
             query = aiplatform_v1.FindNeighborsRequest.Query(
-                datapoint=datapoint,
-                neighbor_count=neigh_count
+                datapoint=datapoint, neighbor_count=neigh_count
             )
 
             request = aiplatform_v1.FindNeighborsRequest(
@@ -414,39 +440,47 @@ class ProductSearch:
                 queries=[query],
                 return_full_datapoint=False,
             )
-            
+
             # Step 4: Execute async vector search call (non-blocking)
             start_vector_search_time = time.time()
             response = await vector_search_client.find_neighbors(request)
             end_vector_search_time = time.time()
-            logger.info(f"Executed async dynamic vector search in {end_vector_search_time - start_vector_search_time:.2f} seconds.")
-            
+            logger.info(
+                f"Executed async dynamic vector search in {end_vector_search_time - start_vector_search_time:.2f} seconds."
+            )
+
             # Step 5: Process results
-            if not response.nearest_neighbors or not response.nearest_neighbors[0].neighbors:
+            if (
+                not response.nearest_neighbors
+                or not response.nearest_neighbors[0].neighbors
+            ):
                 return []
-            
+
             neighbors = response.nearest_neighbors[0].neighbors
             results = [
                 {
                     "rank": i + 1,
                     "attribute_name": neighbor.datapoint.datapoint_id,
-                    "similarity_score": round(neighbor.distance, 4),  # Dot product distance
+                    "similarity_score": round(
+                        neighbor.distance, 4
+                    ),  # Dot product distance
                 }
                 for i, neighbor in enumerate(neighbors)
                 if neighbor.distance >= min_score_threshold
             ]
-            
+
             return results
-        
+
         except Exception as e:
-            logger.error(f"Failed to retrieve similar attributes for query '{user_query}': {str(e)}", exc_info=True)
+            logger.error(
+                f"Failed to retrieve similar attributes for query '{user_query}': {str(e)}",
+                exc_info=True,
+            )
             return []
 
     async def _select_relevant_attributes(
-            self,
-            df: pd.DataFrame,
-            user_query: str
-        ) -> pd.DataFrame:
+        self, df: pd.DataFrame, user_query: str
+    ) -> pd.DataFrame:
         """
         Select relevant attributes from the dataframe based on semantic similarity to user query.
 
@@ -461,46 +495,65 @@ class ProductSearch:
         # Validate the keep columns exist in the dataframe
         existing_keep_columns = [col for col in ls_keep_columns if col in df.columns]
         if not existing_keep_columns:
-            logger.warning(f"None of the basic product attributes columns are present in the dataframe. Return the original dataframe.")
-            return df  # return original dataframe if none of the keep columns are present
+            logger.warning(
+                f"None of the basic product attributes columns are present in the dataframe. Return the original dataframe."
+            )
+            return (
+                df  # return original dataframe if none of the keep columns are present
+            )
         # Log missing keep columns
         missing_cols = set(ls_keep_columns) - set(existing_keep_columns)
         if missing_cols:
-            logger.info(f"Missing those basic product attributes columns: {missing_cols}")
-        
+            logger.info(
+                f"Missing those basic product attributes columns: {missing_cols}"
+            )
+
         # Consider other columns for vector search
         search_columns = [col for col in df.columns if col not in existing_keep_columns]
         if not search_columns:
-            logger.info("No additional columns available for vector search. Returning dataframe with {} basic attributes only.".format(len(existing_keep_columns)))
+            logger.info(
+                "No additional columns available for vector search. Returning dataframe with {} basic attributes only.".format(
+                    len(existing_keep_columns)
+                )
+            )
             return df[existing_keep_columns]
 
         # Find semantically similar attributes based on vector search
         start_attribute_selection_time = time.time()
         top_attributes = await self._get_top_k_similar_attributes(
             user_query=user_query,
-            available_attributes=search_columns, # Pass the subset of columns here
+            available_attributes=search_columns,  # Pass the subset of columns here
         )
         end_attribute_selection_time = time.time()
-        logger.info(f"Attribute selection process completed in {end_attribute_selection_time - start_attribute_selection_time:.2f} seconds.")
+        logger.info(
+            f"Attribute selection process completed in {end_attribute_selection_time - start_attribute_selection_time:.2f} seconds."
+        )
 
         if not top_attributes:
-            logger.info("No similar attributes found based on vector search. Returning dataframe with {} basic attributes only.".format(len(existing_keep_columns)))
+            logger.info(
+                "No similar attributes found based on vector search. Returning dataframe with {} basic attributes only.".format(
+                    len(existing_keep_columns)
+                )
+            )
             return df[existing_keep_columns]
-        
+
         # Extract attribute names that exist in DataFrame
         relevant_attrs = [
-            result.get("attribute_name", "") 
-            for result in top_attributes 
+            result.get("attribute_name", "")
+            for result in top_attributes
             if result.get("attribute_name", "") in search_columns
         ]
 
-        #Combine with basic attributes and relevant attributes
+        # Combine with basic attributes and relevant attributes
         final_attributes_selected = existing_keep_columns + relevant_attrs
-        logger.info(f"Selected attributes based on semantic similarity: {relevant_attrs}")
-        logger.info(f"Total number of attributes in final dataframe: {len(final_attributes_selected)}")
-    
-        return df[final_attributes_selected]
+        logger.info(
+            f"Selected attributes based on semantic similarity: {relevant_attrs}"
+        )
+        logger.info(
+            f"Total number of attributes in final dataframe: {len(final_attributes_selected)}"
+        )
 
+        return df[final_attributes_selected]
 
     async def call_search_plp_orch_api(
         self, startIndex: int, pageSize: int, nval: str = ""
@@ -531,9 +584,9 @@ class ProductSearch:
         if search_response.status_code != 200:
             return "error with the search functionality"
         api_response = search_response.json()
-        if "searchRedirect" in api_response["metadata"]:
+        if "searchRedirect" in api_response.get("metadata", {}):
             search_redirect = api_response["metadata"]["searchRedirect"]
-            nval = re.findall(r'N-[a-zA-Z0-9]+', search_redirect)[0]
+            nval = re.findall(r"N-[a-zA-Z0-9]+", search_redirect)[0]
             browse_response = await self.call_search_plp_orch_api(0, 48, nval)
             if browse_response.status_code == 200:
                 api_response = browse_response.json()
@@ -546,11 +599,15 @@ class ProductSearch:
         df = self._product_information_table_cleanup(df)
 
         # use semantic search to select relevant attributes based on the search term
-        if await RehubConfigOrchestrator.is_feature_switch_enabled_default_false(FeatureSwitch.SEARCH_TOKEN_OPTIMIZATION_ENABLED):
+        if await RehubConfigOrchestrator.is_feature_switch_enabled_default_false(
+            FeatureSwitch.SEARCH_TOKEN_OPTIMIZATION_ENABLED
+        ):
             try:
                 df = await self._select_relevant_attributes(df, self.search_term)
             except Exception as e:
-                logger.warning(f"Semantic attribute selection skipped, with reason: {e}")
+                logger.warning(
+                    f"Semantic attribute selection skipped, with reason: {e}"
+                )
         else:
             logger.info("Semantic attribute selection is disabled by feature switch.")
 
@@ -563,15 +620,17 @@ class ProductSearch:
         search_response = await self.call_search_plp_orch_api(0, 24)
         if search_response.status_code == 200:
             api_response = search_response.json()
-            if "searchRedirect" in api_response["metadata"]:
+            if "searchRedirect" in api_response.get("metadata", {}):
                 search_redirect = api_response["metadata"]["searchRedirect"]
-                nval = re.findall(r'N-[a-zA-Z0-9]+', search_redirect)[0]
+                nval = re.findall(r"N-[a-zA-Z0-9]+", search_redirect)[0]
                 browse_response = await self.call_browse_api(nval, 0, 24)
                 if browse_response.status_code == 200:
                     api_response = browse_response.json()
                     return "browse", api_response["searchReport"]["totalProducts"], nval
             else:
                 return "search", api_response["searchReport"]["totalProducts"], ""
+        # Fallback: non-200 or redirect with no successful browse — return empty search
+        return "search", 0, ""
 
     async def get_search_omsids(self, step_size=48):
         """
@@ -611,9 +670,9 @@ class ProductSearch:
         if search_response.status_code != 200:
             return "error with the search functionality"
         api_response = search_response.json()
-        if "searchRedirect" in api_response["metadata"]:
+        if "searchRedirect" in api_response.get("metadata", {}):
             search_redirect = api_response["metadata"]["searchRedirect"]
-            nval = re.findall(r'N-[a-zA-Z0-9]+', search_redirect)[0]
+            nval = re.findall(r"N-[a-zA-Z0-9]+", search_redirect)[0]
             tasks = [
                 AsyncUtilsTasks.run_async_task(
                     self.call_search_plp_orch_api(startindex, 48, nval)
@@ -625,24 +684,24 @@ class ProductSearch:
             # Retrieve additional 48 products
             additional_response = await self.call_search_plp_orch_api(48, 48)
             results = [search_response, additional_response]
-        
+
         product_ids = []
         for response in results:
             api_response = response.json()
             skus = api_response.get("skus", [])
             for sku in skus:
                 product_ids.append(sku["itemId"])
-        
+
         # Remove duplicates while preserving order
         product_ids = list(dict.fromkeys(product_ids))
         df = await self.extract_product_attributes(product_ids)
         df = self._product_information_table_cleanup(df)
-        
+
         try:
             # Convert to Polars if needed
             if isinstance(df, pd.DataFrame):
                 df = pl.from_pandas(df)
-            
+
             # Validate and execute filter code
             is_code_string_valid, validation_message, filtered_df = (
                 validate_and_execute_full_expr(
@@ -653,7 +712,7 @@ class ProductSearch:
             logger.info(
                 f"Code string checking result: {is_code_string_valid}, message: {validation_message}"
             )
-            
+
             if not is_code_string_valid:
                 response_parts = []
                 response_parts.append(
@@ -707,6 +766,7 @@ class ProductSearch:
 
 
 # ==================== Helper Functions ====================
+
 
 def validate_and_execute_full_expr(code_string, df, engine="polars"):
     """
