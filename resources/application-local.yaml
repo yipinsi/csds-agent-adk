@@ -1,0 +1,201 @@
+gcp:
+  project: "np-contactctrapps-dev"
+  bigquery:
+    dataset : "magic_apron_assistant"
+    user_conversation_details_table : "user_conversation_details"
+    user_feedback_details_table     : "maa_user_feedback_details"
+    magic_apron_platform_audit_details : "magic_apron_platform_audit_details"
+  bigtable:
+     instance_id : "intent-search-platform"
+     user_conversation_details_table : "maa_user_conversation_details"
+     agent_interaction_details_table : "maa_agent_interaction_details"
+  ca_certificates:
+    default_jks_ca_certificates: "/etc/homedepot/certs/tls-truststore.jks"
+    custom_pem_ca_certificates: "certs/tls-truststore.pem" # /etc/homedepot/
+
+config_service:
+  url: "https://config-service-api.hd-common-dev.gcp.homedepot.com/config/v1"
+  application_name: "magic-apron-assistant-api"
+  ##### Docs for Cron Expressions: https://apscheduler.readthedocs.io/en/3.x/modules/triggers/cron.html#introduction
+  refresh_interval_cron:
+    minute: "*/10"
+  gcs_bucket: "np-contactctrapps-dev-magic-apron-assistant"
+  gcs_path: "registry/config-options/magic-apron-assistant-config-options-{}.json"
+
+trending_search_terms:
+  bq_dataset: "magic_apron_assistant"
+  bq_table: "trending_store_search_terms"
+  refresh_interval_cron:
+    hour: "5"
+
+static_questions:
+  gcs_bucket: "np-contactctrapps-dev-magic-apron-assistant"
+  gcs_blob_path: "app-data/static-questions.json"
+  cache_ttl: 86400  # 24 hours in seconds
+  ##### Refresh every 30 minutes
+  refresh_interval_cron:
+    minute: "*/30"
+
+policy_data:
+  gcs_bucket: "np-contactctrapps-dev-magic-apron-assistant"
+  gcs_path: "policy-data"
+  policy_topics_filename: "policy_and_customer_service_topics.json"
+  webpages_metadata_filename: "webpages_metadata.json"
+  refresh_interval_cron:
+    minute: "*/5"
+
+services:
+    product-information-edge:
+      url: "https://api.edge-pr.homedepot.com/product-information/model"
+    product-information:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql"
+    fulfillment:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql"
+    appliance-fulfilment:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql?opname=checkAvailability"
+    questions-answers:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql"
+    reviews:
+      url: "https://api.edge-pr.homedepot.com/ReviewServices/model"
+    parts-service:
+      url: "https://api.edge-pr.homedepot.com/dependency-svcs/graphql"
+    google-metadata:
+      url: "http://metadata.google.internal/computeMetadata/v1/"
+    suggested-item:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/atc?anchor={oms_id}&storeid={store_id}"
+    complete-the-look:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/ctl?anchor={oms_id}&storeid={store_id}"
+    essential-accessories:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/essential_accessories?anchor={oms_id}&storeid={store_id}"
+    you-might-also-like:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/irgaccessories?anchor={oms_id}&storeid={store_id}"
+    kitchen-package:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/kitchenpackage?anchor={package_id}&storeid={store_id}"
+    laundry-bundle:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/appliancebundling?anchor={oms_id}&storeid={store_id}"
+    customer-also-viewed-instock:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/pipinstock?anchor={oms_id}&storeid={store_id}"
+    customer-also-viewed-regular:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/pip_regular?anchor={oms_id}&storeid={store_id}"
+    visually-similar:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/visuallysimilar_1_0?anchor={oms_id}&storeid={store_id}"
+    frequently-bought-together:
+      url: "https://api.edge-pr.homedepot.com/dynamicrecs/fbt_test?anchor={oms_id}&storeid={store_id}"
+    productClientOnlyProduct:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql?opname=productClientOnlyProduct"
+    recs:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql?opname=recs"
+    fbr:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql?opname=fbr"
+    packages:
+      url: "https://www.edge-pr.homedepot.com/federation-gateway/graphql?opname=packages"
+    intent-classifier:
+      url: "https://api.edge-dev.homedepot.com/intent-classifier/retrieval-details"
+    return-policy:
+      url: "https://api.edge-pr.homedepot.com/product-information/model"
+    rapper-api-vendor-sku:
+      url: "https://api.edge-pr.homedepot.com/rapper-api-live/sku-vendor-data"
+    non-product-vectorstore:
+      url: "http://online-browse-ira-retrieval-processor.hd-product-discovery-prod.gcp.homedepot.com/generate-prompt/"
+      pdf:
+        timeout_total: 3
+        timeout_connect: 1
+        timeout_socket: 1
+        timeout_read: 2
+        size: 100
+        before: 1
+        after: 1
+        table_before: 2
+        table_after: 2
+        neigh_count: 5
+        embedding_type: "hybrid"
+      qna:
+        timeout_total: 3
+        timeout_connect: 1
+        timeout_socket: 1
+        timeout_read: 2
+        size: 100
+        before: 1
+        after: 1
+        table_before: 2
+        table_after: 2
+        neigh_count: 5
+        embedding_type: "hybrid"
+
+    merch-ret-vectorstore:
+      resource_name: merch-retrieval-processor
+      url: "https://merch-ira-retrieval-processor.pr-te-core-ai.str.homedepot.com/generate-prompt"
+      enabled: true
+      is_vantage_svc: true
+      timeout_config:
+        timeout_total: 3
+        timeout_connect: 1
+        timeout_socket: 1
+        timeout_read: 2
+      policy:
+        neigh_count: 5
+        embedding_type: "hybrid"
+        rerank_flag: "1"
+      homeservices:
+        neigh_count: 5
+        embedding_type: "hybrid"
+        rerank_flag: "1"
+
+    aisle-bay:
+      resource_name: sm-sku-location-read-service
+      url: "https://sm-sku-location-read-service.storemerchandising.gcp.homedepot.com/stores"
+      enabled: true
+      is_vantage_svc: true
+    ffa:
+      resource_name: ffa-orchestration
+      url: "https://ffa-orchestration.service.homedepot.com/v1/orchestration"
+      enabled: true
+      is_vantage_svc: true
+    vantage-identity:
+      fetch_key_from_vault: True
+      vault_label: "maa-vantage-pr-api"
+      enabled: true
+    product-catalog:
+      url: "https://product-api.hd-catalog-prod.gcp.homedepot.com/product/v2/productids/"
+      fetch_key_from_vault: True
+      vault_label: "maa-productcat-api"
+    super-sku:
+      url: "https://product-api.hd-catalog-prod.gcp.homedepot.com/relationships/supersku/v1/superskus/"
+      fetch_key_from_vault: True
+      vault_label: "maa-productcat-api"
+    home-services-search:
+      auth_url: "https://api.proreferral.com/security/auth/tokens/v1"
+      url: "https://api.proreferral.com/r/search/subtasks/v3"
+      fetch_key_from_vault: True
+      vault_label: "maa-homeservices-api"
+    home-services-catalog:
+      url: "https://www.homedepot.com/services/api/contentful/all-services"
+      fetch_key_from_vault: True
+      vault_label: "maa-homeservices-catalog-api"
+    magic-paint-agent:
+      enabled: False
+
+langsmith:
+    otel_endpoint: "https://aisi-hey-homer-langsmith.np-store-sim.sim.homedepot.com/api/v1/otel/v1/traces"
+    project_name: "magic-apron-assistant-local"
+    fetch_key_from_vault: True
+    vault_label: "maa-langsmith-api-key"
+
+vector_search:
+    endpoint: "projects/723379331473/locations/us-central1/indexEndpoints/979968325557682176"
+
+override_model_name : "flash002"
+
+search_token_opt:
+    neigh_count: 10
+    score_threshold: 0.2
+    default_location: "us-east1"
+    project_nbr: "674429368905"
+    index_endpoint_display_name: "product-attr-name-endpoint-stage"
+    SBERT_embedding_display_name: "sbert-embeddings-2"
+    default_endpoint_id: "1498768489077276672"
+    regions:
+        us-east1:
+            location: "us-east1"
+            sbert_endpoint_id: "1498768489077276672"
+

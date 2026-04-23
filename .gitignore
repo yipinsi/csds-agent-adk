@@ -205,3 +205,23 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Environment files
+.localenv
+.env
+*.env
+
+# Google credentials
+gha-creds-*.json
+service_account*.json
+application_default_credentials.json
+
+# Jupyter Notebooks
+*.ipynb
+.ipynb_checkpoints/
+
+# Misc
+PROMPT.md
+dump/
+
+.adk
