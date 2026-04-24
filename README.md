@@ -126,19 +126,31 @@ All four architectures present the same combined capability surface to the end u
 
 ### Arch 1 — `arch1_planner_entry_tool`
 
-**Topology:** Single agent · no sub-agents · `BuiltInPlanner`
+**Topology:** Single agent · no sub-agents · `BuiltInPlanner` · both capabilities via remote API calls
 
 ```
-user ──► PlannerToolAgent ──► [postsale tools | ask_presale_agent stub]
+user ──► PlannerToolAgent ──► ask_postsale_agent() ──► CES deployed NGA agent
+                          └── ask_presale_agent()  ──► MAA stage API
 ```
 
-A brand-new `LlmAgent` with `BuiltInPlanner` holds every postsale tool directly **plus** a stub tool `ask_presale_agent` that will call the deployed MAA API endpoint. The planner reasons about which tool to call. There are no agent hand-offs.
+A brand-new `LlmAgent` with `BuiltInPlanner` exposes **exactly two tools** — both backed by remote APIs. No local postsale tool imports whatsoever. The planner reasons which API to call (or both, for mixed requests).
 
 | | |
 |---|---|
 | **Entry point** | `arch1_planner_entry_tool/agent.py` |
-| **Presale wiring** | `tools/remote_tools.py` → `ask_presale_agent()` stub (raises `NotImplementedError` until endpoint is wired) |
-| **Run** | `adk web --agent arch1_planner_entry_tool` |
+| **Postsale wiring** | `tools/remote_tools.py` → `ask_postsale_agent()` → CES `runSession` API |
+| **Presale wiring** | `tools/remote_tools.py` → `ask_presale_agent()` → live MAA stage API |
+| **Auth** | ADC bearer token via `google.auth.default()` (no service account JSON needed) |
+| **Run** | `adk web .` (no sub-servers needed) |
+
+**Implementation notes:**
+
+- **CES session continuity:** `ask_postsale_agent` generates a UUID session ID on first call and reuses it via `ToolContext.state["_ces_session_id"]` — the deployed NGA agent maintains its own conversation history per session.
+- **MAA session continuity:** same pattern with `ToolContext.state["_maa_session_id"]` — MAA BigTable-backed history preserved across turns.
+- **Response synthesis:** the planner LLM reads the full tool response as context and composes a natural, conversational reply — it does not relay raw output verbatim. This is the same pattern arch2 uses for the postsale LLM.
+- **Cross-domain context bridging:** each backend is blind to the other's session history. When the customer switches intent (e.g. from order return to product search), the planner enriches the tool call argument with key facts from the prior domain (product name, brand, order number, return reason) so the receiving backend has the context it needs. Intra-domain follow-ups are passed as-stated since each backend remembers its own prior turns.
+- **Mixed domain:** planner calls postsale first, then presale, and combines both answers into one coherent response.
+- **Required env vars:** `CES_PROJECT`, `CES_LOCATION`, `CES_APP_ID`, `CES_DEPLOYMENT_ID` (see `.localenv` table).
 
 ---
 
@@ -160,7 +172,7 @@ The postsale agent unchanged — same instructions, same model config — with `
 
 **Implementation notes:**
 
-- **MAA is stateful:** each call to `ask_presale_agent` reuses the same `sessionId` (stored in ADK session state via `ToolContext`) so MAA's BigTable-backed conversation history is maintained across turns — the LLM does not need to repeat prior context in `user_question`.
+- **MAA is stateful:** each call to `ask_presale_agent` reuses the same `sessionId` (stored in ADK session state via `ToolContext`) so MAA's BigTable-backed conversation history is maintained across turns — the LLM does not need to repeat prior MAA context in `user_question`. However, when the customer's product question references something from a prior postsale turn (product name, order details, return reason), the postsale LLM enriches `user_question` with those facts before calling MAA, since MAA has no visibility into the postsale conversation.
 - **Tool scoping:** `search_products_by_name` / `get_product_by_id` are locked to order-referenced lookups only; `search_stores_by_zipcode` / `get_store_by_id` are locked to return/order-related store lookups only. All product discovery goes through `ask_presale_agent`.
 - **Response parsing:** returns `responseSummary.summaryAnswer` + `recommendations.bestMatch` (★) + `relatedSearchResults` (up to 5) + `suggestedQuestions` as a single formatted markdown string.
 
@@ -286,10 +298,15 @@ Stored in `.localenv` (git-ignored). Copy from `.localenv.example` and fill in y
 | `POSTSALE_A2A_PORT` | *(arch3)* Port for `PostsaleSubAgent` A2A server (default `8081`) |
 | `PRESALE_A2A_PORT` | *(arch3)* Port for `PresaleSubAgent` A2A server (default `8082`) |
 | `PRESALE_A2A_PORT_ARCH4` | *(arch4)* Port for `PresaleSubAgent` A2A server (default `8083`) |
-| `MAA_API_URL` | *(arch2)* MAA retrieval-details endpoint (`https://api.edge-stage.homedepot.com/magic-apron-assistant/retrieval-details`) |
-| `MAA_COOKIE` | *(arch2)* Cookie header for MAA stage routing (`x-maa-ttsearch=TokenOptTest`) |
-| `MAA_MCVIS_ID` | *(arch2)* Adobe mcvisId for MAA requests — hardcoded for stage testing |
-| `MAA_TIMEOUT_SECONDS` | *(arch2)* HTTP timeout for MAA calls in seconds (default `30`) |
+| `MAA_API_URL` | *(arch1, arch2)* MAA retrieval-details endpoint (`https://api.edge-stage.homedepot.com/magic-apron-assistant/retrieval-details`) |
+| `MAA_COOKIE` | *(arch1, arch2)* Cookie header for MAA stage routing (`x-maa-ttsearch=TokenOptTest`) |
+| `MAA_MCVIS_ID` | *(arch1, arch2)* Adobe mcvisId for MAA requests — hardcoded for stage testing |
+| `MAA_TIMEOUT_SECONDS` | *(arch1, arch2)* HTTP timeout for MAA calls in seconds (default `30`) |
+| `CES_PROJECT` | *(arch1)* GCP project for CES deployed NGA agent (`st-hd-contactcenter`) |
+| `CES_LOCATION` | *(arch1)* CES API region (`us`) |
+| `CES_APP_ID` | *(arch1)* CES app UUID |
+| `CES_DEPLOYMENT_ID` | *(arch1)* CES deployment UUID |
+| `CES_TIMEOUT_SECONDS` | *(arch1)* HTTP timeout for CES calls in seconds (default `30`) |
 
 ---
 
@@ -316,13 +333,14 @@ The postsale agent has 21 passing unit tests. Presale and architecture experimen
 |---|---|---|---|---|
 | **Agents** | 1 | 1 | 3 | 2 |
 | **LLM calls per turn** | 1 | 1 | 2 (router + specialist) | 1–2 |
-| **Presale wiring** | API stub | API stub | Live MAA via A2A | Live MAA via A2A |
+| **Postsale wiring** | CES `runSession` API | Local tools | Live sub-agent via A2A | Local tools |
+| **Presale wiring** | MAA stage API | MAA stage API | Live MAA via A2A | Live MAA via A2A |
 | **Routing mechanism** | Tool selection by planner | Tool selection by LLM | Dedicated silent router | LLM decides transfer |
 | **Sub-agent servers** | None | None | 2 (ports 8081, 8082) | 1 (port 8083) |
 | **Double-answer mitigation** | N/A | N/A | `before_model_callback` | `before_model_callback` |
 | **Complexity** | Low | Lowest | Medium | Medium |
-| **Best for evaluating** | Planner overhead vs. raw tool-call | Minimal change to postsale | A2A routing accuracy | Postsale-first hand-off latency |
+| **Best for evaluating** | Planner overhead + CES vs local-tool latency | Minimal change to postsale baseline | A2A routing accuracy | Postsale-first hand-off latency |
 
-**Arch 1 vs. Arch 2:** Both are single-agent. Arch 1 adds a `BuiltInPlanner` on a fresh agent; Arch 2 extends the existing postsale agent in-place. Arch 2 requires the least code change from the postsale baseline.
+**Arch 1 vs. Arch 2:** Both are single-agent with no sub-agent servers, and both synthesize a natural reply from tool context. The key difference is wiring: Arch 1 is a **pure remote-tool** design — postsale goes to the deployed CES NGA agent, presale goes to MAA, with zero local tool imports; cross-domain context bridging is the planner LLM's responsibility since the two backends are completely isolated. Arch 2 keeps all local postsale tools and only adds `ask_presale_agent` — postsale context is always in the LLM's own memory, so bridging is implicit. Arch 2 requires the least code change from the postsale baseline; Arch 1 gives the cleanest separation between postsale and presale concerns.
 
 **Arch 3 vs. Arch 4:** Both use live A2A hand-offs with `use_legacy=False`. Arch 3 adds a cheap router LLM call for every turn; Arch 4 eliminates that extra call for postsale intents at the cost of the postsale LLM having to know when to hand off. Both use a `before_model_callback` to suppress ADK's extra parent LLM turn after a `RemoteA2aAgent` responds — a known design gap in ADK 1.31.1 where the framework always gives the parent another turn after a sub-agent finishes (intended for in-process sub-agents that summarize; not needed for A2A where the sub-agent's response is the final answer).
