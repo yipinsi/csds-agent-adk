@@ -15,14 +15,17 @@ from dotenv import load_dotenv
 
 load_dotenv(".localenv")
 
+from a2a.client.client import ClientConfig as A2AClientConfig
+from a2a.client.client_factory import ClientFactory as A2AClientFactory
 from google.adk.agents import LlmAgent
 from google.adk.agents.remote_a2a_agent import (
     AGENT_CARD_WELL_KNOWN_PATH,
     RemoteA2aAgent,
 )
 from google.adk.models.llm_response import LlmResponse
-from google.genai import types as genai_types
 from google.genai.types import GenerateContentConfig
+
+_streaming_factory = A2AClientFactory(config=A2AClientConfig(streaming=True))
 
 from arch3_a2a_planner_entry.planner.prompt import ROUTER_INSTRUCTIONS
 
@@ -38,26 +41,24 @@ _SUB_AGENT_NAMES = {"PresaleSubAgent", "PostsaleSubAgent"}
 def _skip_if_sub_agent_answered(callback_context, llm_request):
     """before_model_callback — skip LLM call when a sub-agent already replied.
 
-    Instead of returning an empty LlmResponse (which produces zero streaming
-    output), we replay the sub-agent's text as the planner's own response.
-    ADK then streams it normally via partial=True chunks.
+    With A2A streaming enabled, the sub-agent's text already streamed as
+    partial events.  We return content=None to suppress the parent's
+    redundant LLM turn without duplicating the response.
     """
     for event in reversed(callback_context.session.events):
         # Stop scanning once we hit the most recent user message
         if event.author == "user":
             break
-        # A sub-agent already responded with text → replay it
-        if event.author in _SUB_AGENT_NAMES and event.content and event.content.parts:
-            sub_text = "".join(
+        # A sub-agent already responded with text → suppress this LLM call
+        if (
+            event.author in _SUB_AGENT_NAMES
+            and event.content
+            and event.content.parts
+            and any(
                 p.text for p in event.content.parts if hasattr(p, "text") and p.text
             )
-            if sub_text:
-                return LlmResponse(
-                    content=genai_types.Content(
-                        role="model",
-                        parts=[genai_types.Part(text=sub_text)],
-                    )
-                )
+        ):
+            return LlmResponse(content=None)
     return None  # no sub-agent response found → proceed normally
 
 
@@ -72,6 +73,7 @@ presale_sub = RemoteA2aAgent(
     name="PresaleSubAgent",
     description="Product discovery: product questions, buying guides, specs, project advice, store info.",
     agent_card=f"{_PRESALE_URL}{AGENT_CARD_WELL_KNOWN_PATH}",
+    a2a_client_factory=_streaming_factory,
     use_legacy=False,
 )
 
@@ -79,6 +81,7 @@ postsale_sub = RemoteA2aAgent(
     name="PostsaleSubAgent",
     description="Post-sale: orders, returns, tracking, cancellations, refunds.",
     agent_card=f"{_POSTSALE_URL}{AGENT_CARD_WELL_KNOWN_PATH}",
+    a2a_client_factory=_streaming_factory,
     use_legacy=False,
 )
 

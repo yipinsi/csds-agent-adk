@@ -11,10 +11,23 @@ from dotenv import load_dotenv
 
 load_dotenv(".localenv")
 
+from a2a.types import AgentCapabilities, AgentCard
 from google.adk.a2a.utils.agent_to_a2a import to_a2a
 from postsale_agent.agent import code_pipeline_agent
 
 root_agent = code_pipeline_agent
 root_agent.name = "PostsaleSubAgent"
 
-a2a_app = to_a2a(root_agent, port=int(os.environ.get("POSTSALE_A2A_PORT", 8081)))
+_port = int(os.environ.get("POSTSALE_A2A_PORT", 8081))
+_card = AgentCard(
+    name=root_agent.name,
+    description=root_agent.description or "Postsale sub-agent",
+    url=f"http://localhost:{_port}/",
+    version="0.0.1",
+    capabilities=AgentCapabilities(streaming=True),
+    skills=[],
+    default_input_modes=["text/plain"],
+    default_output_modes=["text/plain"],
+)
+
+a2a_app = to_a2a(root_agent, port=_port, agent_card=_card)

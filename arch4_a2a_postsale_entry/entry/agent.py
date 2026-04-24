@@ -41,11 +41,15 @@ from postsale_agent.callbacks.callbacks import (
     after_model_usage_logger,
 )
 
+from a2a.client.client import ClientConfig as A2AClientConfig
+from a2a.client.client_factory import ClientFactory as A2AClientFactory
 from google.adk.agents.remote_a2a_agent import (
     AGENT_CARD_WELL_KNOWN_PATH,
     RemoteA2aAgent,
 )
 from google.adk.models.llm_response import LlmResponse
+
+_streaming_factory = A2AClientFactory(config=A2AClientConfig(streaming=True))
 
 _PRESALE_URL = os.environ.get(
     "PRESALE_A2A_URL_ARCH4",
@@ -56,6 +60,7 @@ presale_sub = RemoteA2aAgent(
     name="PresaleSubAgent",
     description="Product discovery: product questions, buying guides, specs, project advice, store info.",
     agent_card=f"{_PRESALE_URL}{AGENT_CARD_WELL_KNOWN_PATH}",
+    a2a_client_factory=_streaming_factory,
     use_legacy=False,
 )
 
@@ -145,7 +150,12 @@ def _before_agent_callback(callback_context):
 # internal skip guard — no LLM call is made and no ghost event is emitted.
 # ---------------------------------------------------------------------------
 def _skip_if_presale_answered(callback_context, llm_request):
-    """before_model_callback — skip LLM call when PresaleSubAgent already replied."""
+    """before_model_callback — skip LLM call when PresaleSubAgent already replied.
+
+    With A2A streaming enabled, the sub-agent's text already streamed as
+    partial events.  We return content=None to suppress the parent's
+    redundant LLM turn without duplicating the response.
+    """
     for event in reversed(callback_context.session.events):
         if event.author == "user":
             break
@@ -158,6 +168,7 @@ def _skip_if_presale_answered(callback_context, llm_request):
             )
         ):
             return LlmResponse(content=None)
+    return None  # no presale response found → proceed normally
     return None  # no presale response found → proceed normally
 
 
