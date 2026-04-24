@@ -162,58 +162,101 @@ The postsale agent unchanged — same instructions, same model config — with `
 
 ### Arch 3 — `arch3_a2a_planner_entry`
 
-**Topology:** 3 agents · silent planner root · 2 A2A sub-agents
+**Topology:** 3 agents · silent planner root · 2 A2A sub-agents running as independent uvicorn servers
 
 ```
-user ──► PlannerRouter (temperature=0, max_tokens=50)
-              ├── transfer_to_agent("PresaleSubAgent")  ──► MAA RouterAgent
-              └── transfer_to_agent("PostsaleSubAgent") ──► CustomerServiceRouter
+user ──► PlannerRouter (temperature=0)
+              ├── transfer_to_agent("PresaleSubAgent")  ──► MAA RouterAgent  (port 8082)
+              └── transfer_to_agent("PostsaleSubAgent") ──► CustomerServiceRouter (port 8081)
 ```
 
-A dedicated silent router agent classifies each user message and immediately hands off to the correct sub-agent via `transfer_to_agent`. The router never answers the user directly. Both sub-agents are full live agents (not stubs).
+A dedicated router agent classifies each user message and hands off to the correct sub-agent via `transfer_to_agent`. The router may greet on first contact and ask a single clarifying question when intent is ambiguous, but never answers domain questions itself. Both sub-agents run as live A2A servers.
 
 | | |
 |---|---|
 | **Entry point** | `arch3_a2a_planner_entry/agent.py` (re-exports from `planner/`) |
-| **Router** | `planner/agent.py` — `temperature=0`, `max_output_tokens=50` |
-| **Sub-agents** | `presale_a2a/agent.py`, `postsale_a2a/agent.py` |
-| **Run** | `adk web --agent arch3_a2a_planner_entry` |
+| **Router** | `planner/agent.py` — `PlannerRouter`, `temperature=0` |
+| **Router prompt** | `planner/prompt.py` — 5 mixed-domain scenarios, mid-conversation intent switch rules |
+| **Sub-agents** | `presale_a2a/agent.py` (port `PRESALE_A2A_PORT`, default 8082), `postsale_a2a/agent.py` (port `POSTSALE_A2A_PORT`, default 8081) |
+| **`use_legacy`** | `False` (new A2A extension negotiation path) |
+
+**How to run:**
+
+```bash
+# Terminal 1 — start both sub-agent A2A servers
+./arch3_a2a_planner_entry/run_subagents.sh
+
+# Terminal 2 — start the planner router via ADK
+adk web .
+# then select arch3_a2a_planner_entry in the UI
+```
+
+**Implementation notes:**
+
+- **Double-answer fix:** ADK's parent agent loop gives the planner an extra LLM turn after every sub-agent response (by design — intended for in-process sub-agents that need summarization). For `RemoteA2aAgent` this causes double answers. Fixed via `before_model_callback` on `PlannerRouter`: scans session events since the last user message; if a sub-agent already produced a text response, returns `LlmResponse(content=None)` which hits ADK's internal skip guard — no LLM call is made and no ghost event is emitted.
+- **Mixed-domain routing:** 5 explicit scenarios in `planner/prompt.py` covering damaged-item returns, cancellations, cross-domain switches, and mid-conversation intent changes.
 
 ---
 
 ### Arch 4 — `arch4_a2a_postsale_entry`
 
-**Topology:** 2 agents · postsale as root · presale as A2A sub-agent
+**Topology:** 2 agents · postsale as root · presale as A2A sub-agent on a separate uvicorn server
 
 ```
 user ──► PostsaleEntryAgent (handles order/return/store directly)
-              └── transfer_to_agent("PresaleSubAgent") ──► MAA RouterAgent
-                      (only on product-discovery questions)
+              └── transfer_to_agent("PresaleSubAgent") ──► MAA RouterAgent (port 8083)
+                      (product discovery only — after post-sale issue is resolved)
 ```
 
-The postsale agent is the root and handles everything itself except product-discovery questions, which it delegates to the presale sub-agent. No separate router LLM call is needed for order/service intents.
+The postsale agent is the root and handles all order, return, cancellation, and store work directly. It delegates to `PresaleSubAgent` only for product discovery — and only after the post-sale issue is fully resolved. No separate router LLM call is needed for order/service intents.
 
 | | |
 |---|---|
 | **Entry point** | `arch4_a2a_postsale_entry/agent.py` (re-exports from `entry/`) |
-| **Root** | `entry/agent.py` — full postsale agent + `sub_agents=[presale_sub]` |
-| **Sub-agent** | `presale_a2a/agent.py` |
-| **Run** | `adk web --agent arch4_a2a_postsale_entry` |
+| **Root** | `entry/agent.py` — full postsale agent + `_PRESALE_ADDENDUM` instructions + `sub_agents=[presale_sub]` |
+| **Sub-agent** | `presale_a2a/agent.py` (port `PRESALE_A2A_PORT_ARCH4`, default 8083) |
+| **`use_legacy`** | `False` (new A2A extension negotiation path) |
+
+**How to run:**
+
+```bash
+# Terminal 1 — start the presale A2A server
+./arch4_a2a_postsale_entry/run_subagents.sh
+
+# Terminal 2 — start the postsale entry agent via ADK
+adk web .
+# then select arch4_a2a_postsale_entry in the UI
+```
+
+**Implementation notes:**
+
+- **Double-answer fix:** Same `before_model_callback` pattern as Arch 3 — `_skip_if_presale_answered` returns `LlmResponse(content=None)` when `PresaleSubAgent` has already responded in the current turn.
+- **Sticky presale session:** If the last message in the conversation was from `PresaleSubAgent` (e.g. it asked a clarifying question), the root agent re-delegates the user's follow-up reply to `PresaleSubAgent` instead of handling it with its own tools. Delegation continues until the customer explicitly changes topic to an order or return.
+- **Tool scope constraints:** `search_products_by_name` / `get_product_by_id` are scoped to order-referenced product lookups only; `search_stores_by_zipcode` / `get_store_by_id` are scoped to return drop-off and order-related store lookups only. All general product discovery goes to `PresaleSubAgent`.
+- **Mixed-domain sequences:** `_PRESALE_ADDENDUM` in `entry/agent.py` defines 5 scenarios (damaged item → replacement, cancelled order → new product, return + buy elsewhere, pure presale, intent switches) mirroring Arch 3's routing rules.
+
+---
 
 ---
 
 ## Running with ADK
 
 ```bash
-# Standalone
+# Standalone agents
 adk web --agent postsale_agent --port 8000
 adk web --agent presale_agent  --port 8001
 
-# Architecture experiments (pick one)
+# Arch 1 & 2 — single agent, no sub-servers needed
 adk web --agent arch1_planner_entry_tool   --port 8002
 adk web --agent arch2_postsale_entry_tool  --port 8003
-adk web --agent arch3_a2a_planner_entry    --port 8004
-adk web --agent arch4_a2a_postsale_entry   --port 8005
+
+# Arch 3 — start sub-agent servers first, then the planner
+./arch3_a2a_planner_entry/run_subagents.sh &   # starts ports 8081 (postsale) and 8082 (presale)
+adk web .                                       # select arch3_a2a_planner_entry in the UI
+
+# Arch 4 — start presale server first, then the postsale entry agent
+./arch4_a2a_postsale_entry/run_subagents.sh &  # starts port 8083 (presale)
+adk web .                                       # select arch4_a2a_postsale_entry in the UI
 ```
 
 All commands must be run from the repo root with the `.venv` active and `.localenv` present.
@@ -234,6 +277,9 @@ Stored in `.localenv` (git-ignored). Copy from `.localenv.example` and fill in y
 | `OCC_STATIC_AUTH_GUID` | Static auth GUID for OCC API |
 | `OCC_SESSION_ID` | Session ID for OCC API |
 | `PRESALE_MODEL_NAME` | Model alias for MAA (`flash25`) |
+| `POSTSALE_A2A_PORT` | *(arch3)* Port for `PostsaleSubAgent` A2A server (default `8081`) |
+| `PRESALE_A2A_PORT` | *(arch3)* Port for `PresaleSubAgent` A2A server (default `8082`) |
+| `PRESALE_A2A_PORT_ARCH4` | *(arch4)* Port for `PresaleSubAgent` A2A server (default `8083`) |
 | `MAA_API_URL` | *(arch1/arch2)* Deployed MAA endpoint URL — set when wiring the stub |
 | `MAA_API_TOKEN` | *(arch1/arch2)* Bearer token for deployed MAA endpoint |
 
@@ -262,11 +308,13 @@ The postsale agent has 21 passing unit tests. Presale and architecture experimen
 |---|---|---|---|---|
 | **Agents** | 1 | 1 | 3 | 2 |
 | **LLM calls per turn** | 1 | 1 | 2 (router + specialist) | 1–2 |
-| **Presale wiring** | API stub | API stub | Live MAA | Live MAA |
+| **Presale wiring** | API stub | API stub | Live MAA via A2A | Live MAA via A2A |
 | **Routing mechanism** | Tool selection by planner | Tool selection by LLM | Dedicated silent router | LLM decides transfer |
+| **Sub-agent servers** | None | None | 2 (ports 8081, 8082) | 1 (port 8083) |
+| **Double-answer mitigation** | N/A | N/A | `before_model_callback` | `before_model_callback` |
 | **Complexity** | Low | Lowest | Medium | Medium |
 | **Best for evaluating** | Planner overhead vs. raw tool-call | Minimal change to postsale | A2A routing accuracy | Postsale-first hand-off latency |
 
 **Arch 1 vs. Arch 2:** Both are single-agent. Arch 1 adds a `BuiltInPlanner` on a fresh agent; Arch 2 extends the existing postsale agent in-place. Arch 2 requires the least code change from the postsale baseline.
 
-**Arch 3 vs. Arch 4:** Both use live A2A hand-offs. Arch 3 adds a cheap router call for every turn; Arch 4 eliminates that extra call for postsale intents at the cost of the postsale LLM having to know when to hand off.
+**Arch 3 vs. Arch 4:** Both use live A2A hand-offs with `use_legacy=False`. Arch 3 adds a cheap router LLM call for every turn; Arch 4 eliminates that extra call for postsale intents at the cost of the postsale LLM having to know when to hand off. Both use a `before_model_callback` to suppress ADK's extra parent LLM turn after a `RemoteA2aAgent` responds — a known design gap in ADK 1.31.1 where the framework always gives the parent another turn after a sub-agent finishes (intended for in-process sub-agents that summarize; not needed for A2A where the sub-agent's response is the final answer).
