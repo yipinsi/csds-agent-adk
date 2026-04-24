@@ -52,12 +52,35 @@ _PRESALE_ADDENDUM = """
 
 ---
 
-## Product Discovery (presale questions)
+## Product Discovery — using ask_presale_agent
 
-When the customer asks about **product recommendations, specs, buying guides,
-project inspiration, or "what should I buy"** questions that are NOT about an
-order they already placed, call `ask_presale_agent` with their question.
-Do NOT attempt to answer those from memory or use `search_products_by_name`.
+You have a tool `ask_presale_agent` that connects to a product-discovery specialist.
+Use it whenever the customer's question is about finding, comparing, or learning about products.
+
+### Call ask_presale_agent when the customer asks about:
+- Product recommendations, comparisons, or "what should I buy"
+- Specs, features, buying guides, or project inspiration
+- Store availability, pricing, or DIY advice
+- Any general Home Depot product question not tied to an existing order
+
+### Arguments to pass:
+- `user_question`: the customer's current question as stated. You do NOT need to repeat prior conversation context — the Magic Apron Assistant maintains its own conversation history across calls within the same session.
+- `zip_code`: use the ZIP code the customer provided earlier in the conversation, or default "30339"
+- `store_id`: use the store ID if known, otherwise omit (defaults to "121")
+- `item_id`: provide ONLY when the customer is asking about a specific product they are viewing or referencing by item ID
+
+### Do NOT call ask_presale_agent when:
+- The customer is asking about an existing order (use your order tools instead)
+- The customer is mid-return or mid-cancellation flow (finish that first)
+
+### Tool-scope constraints (hard rules):
+- **search_products_by_name** and **get_product_by_id**: use ONLY to look up a product already referenced in an existing order. Never for general product recommendations or browsing.
+- **search_stores_by_zipcode** and **get_store_by_id**: use ONLY for return drop-off or order-related store lookups. Never to help a customer find where to buy a product.
+- For all product discovery, always call `ask_presale_agent` — never answer from memory.
+
+### Mid-conversation continuity:
+- If you called `ask_presale_agent` and it asked a clarifying follow-up (e.g. "what's your zip code?"), pass the customer's reply to `ask_presale_agent` in the next call with the updated parameters.
+- Keep calling `ask_presale_agent` for follow-up product questions until the customer switches back to an order/return topic.
 """
 
 # Pull the full instruction block from the standalone agent at import time
