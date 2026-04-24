@@ -123,6 +123,68 @@
     .msg-bot th, .msg-bot td { border: 1px solid var(--border); padding: 4px 8px; }
     .msg-bot th { background: var(--bg); font-weight: bold; }
 
+    /* ── Per-panel individual input ── */
+    .panel-input {
+      display: flex;
+      gap: 6px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+    .panel-input input {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: var(--font);
+      color: var(--text);
+      outline: none;
+    }
+    .panel-input input:focus { border-color: var(--hd-orange); }
+    .panel-input button {
+      padding: 6px 12px;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 12px;
+      font-weight: bold;
+      color: #fff;
+      cursor: pointer;
+      font-family: var(--font);
+      flex-shrink: 0;
+    }
+    .panel-input button:disabled { background: #ccc; cursor: not-allowed; }
+    .panel[data-arch="arch1"] .panel-input button { background: var(--arch1); }
+    .panel[data-arch="arch2"] .panel-input button { background: var(--arch2); }
+    .panel[data-arch="arch3"] .panel-input button { background: var(--arch3); }
+    .panel[data-arch="arch4"] .panel-input button { background: var(--arch4); }
+
+    /* ── Arch picker checkboxes ── */
+    .arch-picker {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 0 4px;
+    }
+    .arch-picker label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 600;
+    }
+    .arch-picker label[data-arch="arch1"] { color: var(--arch1); }
+    .arch-picker label[data-arch="arch2"] { color: var(--arch2); }
+    .arch-picker label[data-arch="arch3"] { color: var(--arch3); }
+    .arch-picker label[data-arch="arch4"] { color: var(--arch4); }
+    .arch-picker input[type="checkbox"] { accent-color: var(--hd-orange); width: 15px; height: 15px; cursor: pointer; }
+
+    /* ── Deselected panel dim ── */
+    .panel.deselected { opacity: 0.45; }
+
     /* ── Status bar ── */
     .panel-status {
       padding: 6px 14px;
@@ -169,9 +231,16 @@
   </div>
 </header>
 
-<div class="query-bar">
+<div class="query-bar" style="flex-wrap: wrap;">
   <textarea id="query" rows="2" placeholder="Type a question… (Enter to send, Shift+Enter for newline)"></textarea>
   <button class="btn-ask" id="btn-ask">Ask All 4</button>
+  <div class="arch-picker" style="width: 100%; margin-top: 4px;">
+    <span style="font-size:12px; color:var(--muted); margin-right:2px;">Send to:</span>
+    <label data-arch="arch1"><input type="checkbox" value="arch1" checked /> Arch 1</label>
+    <label data-arch="arch2"><input type="checkbox" value="arch2" checked /> Arch 2</label>
+    <label data-arch="arch3"><input type="checkbox" value="arch3" checked /> Arch 3</label>
+    <label data-arch="arch4"><input type="checkbox" value="arch4" checked /> Arch 4</label>
+  </div>
 </div>
 
 <div class="panels">
@@ -181,6 +250,7 @@
       <div class="arch-desc">New planner LLM · all tools merged · presale as stub tool</div>
     </div>
     <div class="panel-messages" id="msgs-arch1"></div>
+    <div class="panel-input"><input id="input-arch1" placeholder="Message Arch 1…" /><button id="send-arch1">Send</button></div>
     <div class="panel-status" id="status-arch1"></div>
   </div>
 
@@ -190,6 +260,7 @@
       <div class="arch-desc">Postsale agent as root · presale as stub tool · no new agent</div>
     </div>
     <div class="panel-messages" id="msgs-arch2"></div>
+    <div class="panel-input"><input id="input-arch2" placeholder="Message Arch 2…" /><button id="send-arch2">Send</button></div>
     <div class="panel-status" id="status-arch2"></div>
   </div>
 
@@ -199,6 +270,7 @@
       <div class="arch-desc">Silent router · delegates to presale or postsale via A2A</div>
     </div>
     <div class="panel-messages" id="msgs-arch3"></div>
+    <div class="panel-input"><input id="input-arch3" placeholder="Message Arch 3…" /><button id="send-arch3">Send</button></div>
     <div class="panel-status" id="status-arch3"></div>
   </div>
 
@@ -208,6 +280,7 @@
       <div class="arch-desc">Postsale as root · transfers to presale A2A only when needed</div>
     </div>
     <div class="panel-messages" id="msgs-arch4"></div>
+    <div class="panel-input"><input id="input-arch4" placeholder="Message Arch 4…" /><button id="send-arch4">Send</button></div>
     <div class="panel-status" id="status-arch4"></div>
   </div>
 </div>
@@ -218,6 +291,30 @@ const API = '';   // same origin
 
 let userId = 'user-' + Math.random().toString(36).slice(2, 8);
 let sessionId = null;
+const totalTime = { arch1: 0, arch2: 0, arch3: 0, arch4: 0 };
+
+// ── Arch picker helpers ────────────────────────────────────────────────────
+function getSelectedArches() {
+  return [...document.querySelectorAll('.arch-picker input[type="checkbox"]')]
+    .filter(cb => cb.checked)
+    .map(cb => cb.value);
+}
+
+function updateAskButton() {
+  const selected = getSelectedArches();
+  const btn = $('btn-ask');
+  if (selected.length === 0) { btn.textContent = 'Select at least 1'; btn.disabled = true; }
+  else if (selected.length === 4) { btn.textContent = 'Ask All 4'; btn.disabled = false; }
+  else { btn.textContent = `Ask ${selected.length} Selected`; btn.disabled = false; }
+  // Dim deselected panels
+  ARCHES.forEach(a => {
+    document.querySelector(`.panel[data-arch="${a}"]`).classList.toggle('deselected', !selected.includes(a));
+  });
+}
+
+document.querySelectorAll('.arch-picker input[type="checkbox"]').forEach(cb => {
+  cb.addEventListener('change', updateAskButton);
+});
 
 // ── DOM helpers ────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -359,8 +456,9 @@ async function streamArch(arch, msg) {
       } else if (eventName === 'done') {
         botEl.classList.remove('streaming');
         if (finalText) botEl.innerHTML = formatBotResponse(finalText);
-        const ms = Date.now() - start;
-        setStatus(arch, `<span class="badge badge-done">✓ ${payload.latency_ms ?? ms} ms</span>`);
+        const ms = payload.latency_ms ?? (Date.now() - start);
+        totalTime[arch] += ms;
+        setStatus(arch, `<span class="badge badge-done">✓ ${ms} ms</span> <span style="font-size:11px;color:var(--muted)">· total ${(totalTime[arch]/1000).toFixed(1)}s</span>`);
 
       } else if (eventName === 'error') {
         botEl.classList.remove('streaming');
@@ -397,18 +495,38 @@ async function streamArch(arch, msg) {
   }
 }
 
-// ── Submit ─────────────────────────────────────────────────────────────────
+// ── Submit (broadcast to selected arches) ──────────────────────────────────
 async function submit() {
   const msg = $('query').value.trim();
   if (!msg) return;
+  const targets = getSelectedArches();
+  if (targets.length === 0) return;
   $('btn-ask').disabled = true;
   $('query').value = '';
   try {
     await ensureSession();
-    await Promise.all(ARCHES.map(arch => streamArch(arch, msg)));
+    await Promise.all(targets.map(arch => streamArch(arch, msg)));
   } finally {
     $('btn-ask').disabled = false;
+    updateAskButton();
     $('query').focus();
+  }
+}
+
+// ── Per-panel individual send ──────────────────────────────────────────────
+async function submitSingle(arch) {
+  const input = $(`input-${arch}`);
+  const msg = input.value.trim();
+  if (!msg) return;
+  const btn = $(`send-${arch}`);
+  btn.disabled = true;
+  input.value = '';
+  try {
+    await ensureSession();
+    await streamArch(arch, msg);
+  } finally {
+    btn.disabled = false;
+    input.focus();
   }
 }
 
@@ -418,6 +536,7 @@ function newConversation() {
   ARCHES.forEach(arch => {
     $(`msgs-${arch}`).innerHTML = '';
     setStatus(arch, '');
+    totalTime[arch] = 0;
   });
   $('query').focus();
 }
@@ -427,6 +546,14 @@ $('btn-ask').addEventListener('click', submit);
 $('btn-new').addEventListener('click', newConversation);
 $('query').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+});
+
+// Per-panel send buttons + Enter key
+ARCHES.forEach(arch => {
+  $(`send-${arch}`).addEventListener('click', () => submitSingle(arch));
+  $(`input-${arch}`).addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); submitSingle(arch); }
+  });
 });
 </script>
 </body>
