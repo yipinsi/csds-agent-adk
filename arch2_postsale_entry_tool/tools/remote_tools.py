@@ -14,12 +14,9 @@ from google.adk.tools import ToolContext
 
 logger = logging.getLogger(__name__)
 
-_MAA_URL = os.environ.get(
-    "MAA_API_URL",
-    "https://api.edge-stage.homedepot.com/magic-apron-assistant/retrieval-details",
-)
-_MAA_COOKIE = os.environ.get("MAA_COOKIE", "x-maa-ttsearch=TokenOptTest")
-_MAA_MCVIS_ID = os.environ.get("MAA_MCVIS_ID", "9876543212345678911000")
+_MAA_URL = os.environ["MAA_API_URL"]
+_MAA_COOKIE = os.environ["MAA_COOKIE"]
+_MAA_MCVIS_ID = os.environ["MAA_MCVIS_ID"]
 _MAA_TIMEOUT = float(os.environ.get("MAA_TIMEOUT_SECONDS", "30"))
 # State key used to persist the MAA session ID for the lifetime of the ADK session
 _MAA_SESSION_ID_KEY = "_maa_session_id"

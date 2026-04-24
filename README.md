@@ -147,16 +147,22 @@ A brand-new `LlmAgent` with `BuiltInPlanner` holds every postsale tool directly 
 **Topology:** Single agent · no sub-agents · no separate planner
 
 ```
-user ──► PostsaleEntryToolAgent ──► [postsale tools | ask_presale_agent stub]
+user ──► PostsaleEntryToolAgent ──► [postsale tools | ask_presale_agent → MAA stage API]
 ```
 
-The postsale agent unchanged — same instructions, same model config — with `ask_presale_agent` appended to its tool list. No new agent is created. The LLM decides when to call the presale stub vs. its own tools.
+The postsale agent unchanged — same instructions, same model config — with `ask_presale_agent` appended to its tool list. No new agent is created. The LLM decides when to call the MAA tool vs. its own tools.
 
 | | |
 |---|---|
 | **Entry point** | `arch2_postsale_entry_tool/agent.py` |
-| **Presale wiring** | `tools/remote_tools.py` → `ask_presale_agent()` stub |
-| **Run** | `adk web --agent arch2_postsale_entry_tool` |
+| **Presale wiring** | `tools/remote_tools.py` → `ask_presale_agent()` → live MAA stage API |
+| **Run** | `adk web .` (no sub-servers needed) |
+
+**Implementation notes:**
+
+- **MAA is stateful:** each call to `ask_presale_agent` reuses the same `sessionId` (stored in ADK session state via `ToolContext`) so MAA's BigTable-backed conversation history is maintained across turns — the LLM does not need to repeat prior context in `user_question`.
+- **Tool scoping:** `search_products_by_name` / `get_product_by_id` are locked to order-referenced lookups only; `search_stores_by_zipcode` / `get_store_by_id` are locked to return/order-related store lookups only. All product discovery goes through `ask_presale_agent`.
+- **Response parsing:** returns `responseSummary.summaryAnswer` + `recommendations.bestMatch` (★) + `relatedSearchResults` (up to 5) + `suggestedQuestions` as a single formatted markdown string.
 
 ---
 
@@ -280,8 +286,10 @@ Stored in `.localenv` (git-ignored). Copy from `.localenv.example` and fill in y
 | `POSTSALE_A2A_PORT` | *(arch3)* Port for `PostsaleSubAgent` A2A server (default `8081`) |
 | `PRESALE_A2A_PORT` | *(arch3)* Port for `PresaleSubAgent` A2A server (default `8082`) |
 | `PRESALE_A2A_PORT_ARCH4` | *(arch4)* Port for `PresaleSubAgent` A2A server (default `8083`) |
-| `MAA_API_URL` | *(arch1/arch2)* Deployed MAA endpoint URL — set when wiring the stub |
-| `MAA_API_TOKEN` | *(arch1/arch2)* Bearer token for deployed MAA endpoint |
+| `MAA_API_URL` | *(arch2)* MAA retrieval-details endpoint (`https://api.edge-stage.homedepot.com/magic-apron-assistant/retrieval-details`) |
+| `MAA_COOKIE` | *(arch2)* Cookie header for MAA stage routing (`x-maa-ttsearch=TokenOptTest`) |
+| `MAA_MCVIS_ID` | *(arch2)* Adobe mcvisId for MAA requests — hardcoded for stage testing |
+| `MAA_TIMEOUT_SECONDS` | *(arch2)* HTTP timeout for MAA calls in seconds (default `30`) |
 
 ---
 
