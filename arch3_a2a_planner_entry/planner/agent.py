@@ -36,21 +36,28 @@ _SUB_AGENT_NAMES = {"PresaleSubAgent", "PostsaleSubAgent"}
 
 
 def _skip_if_sub_agent_answered(callback_context, llm_request):
-    """before_model_callback — skip LLM call when a sub-agent already replied."""
+    """before_model_callback — skip LLM call when a sub-agent already replied.
+
+    Instead of returning an empty LlmResponse (which produces zero streaming
+    output), we replay the sub-agent's text as the planner's own response.
+    ADK then streams it normally via partial=True chunks.
+    """
     for event in reversed(callback_context.session.events):
         # Stop scanning once we hit the most recent user message
         if event.author == "user":
             break
-        # A sub-agent already responded with text → suppress this LLM call
-        if (
-            event.author in _SUB_AGENT_NAMES
-            and event.content
-            and event.content.parts
-            and any(
+        # A sub-agent already responded with text → replay it
+        if event.author in _SUB_AGENT_NAMES and event.content and event.content.parts:
+            sub_text = "".join(
                 p.text for p in event.content.parts if hasattr(p, "text") and p.text
             )
-        ):
-            return LlmResponse(content=None)
+            if sub_text:
+                return LlmResponse(
+                    content=genai_types.Content(
+                        role="model",
+                        parts=[genai_types.Part(text=sub_text)],
+                    )
+                )
     return None  # no sub-agent response found → proceed normally
 
 

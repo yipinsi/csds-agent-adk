@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Arch Comparison</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+  <script>
+    // Configure marked once it loads (same settings as chatbot.js)
+    document.currentScript.previousElementSibling.onload = () =>
+      marked.use({ gfm: true, breaks: true });
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --hd-orange: #FA6304;
+      --arch1: #3B82F6;
+      --arch2: #10B981;
+      --arch3: #8B5CF6;
+      --arch4: #FA6304;
+      --bg: #F3F4F6;
+      --surface: #ffffff;
+      --border: #E5E7EB;
+      --text: #111827;
+      --muted: #6B7280;
+      --navy: #1a2432;
+      --radius: 8px;
+      --font: Arial, Helvetica, sans-serif;
+    }
+
+    body { font-family: var(--font); background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    header svg { flex-shrink: 0; }
+    header h1 { font-size: 18px; font-weight: bold; }
+    header p  { font-size: 13px; color: var(--muted); }
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+    .btn-new {
+      padding: 7px 14px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; font-size: 13px; color: var(--muted);
+      font-family: var(--font);
+    }
+    .btn-new:hover { background: var(--bg); }
+
+    /* ── Query bar ── */
+    .query-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      flex-shrink: 0;
+    }
+    .query-bar textarea {
+      flex: 1; resize: none; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px 14px; font-size: 14px; font-family: var(--font); color: var(--text);
+      outline: none; line-height: 1.4; max-height: 120px; overflow-y: auto;
+    }
+    .query-bar textarea:focus { border-color: var(--hd-orange); }
+    .btn-ask {
+      padding: 10px 22px; background: var(--hd-orange); color: #fff; border: none;
+      border-radius: 20px; font-weight: bold; font-size: 14px; cursor: pointer;
+      font-family: var(--font); white-space: nowrap; flex-shrink: 0;
+    }
+    .btn-ask:hover { background: #d95c04; }
+    .btn-ask:disabled { background: #ccc; cursor: not-allowed; }
+
+    /* ── Panels grid ── */
+    .panels { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 12px; overflow: hidden; min-height: 0; }
+
+    .panel {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-top: 3px solid var(--border);
+      transition: border-top-color 0.2s;
+    }
+    .panel[data-arch="arch1"] { border-top-color: var(--arch1); }
+    .panel[data-arch="arch2"] { border-top-color: var(--arch2); }
+    .panel[data-arch="arch3"] { border-top-color: var(--arch3); }
+    .panel[data-arch="arch4"] { border-top-color: var(--arch4); }
+
+    .panel-header { padding: 10px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .panel-header .arch-label { font-weight: bold; font-size: 14px; }
+    .panel[data-arch="arch1"] .arch-label { color: var(--arch1); }
+    .panel[data-arch="arch2"] .arch-label { color: var(--arch2); }
+    .panel[data-arch="arch3"] .arch-label { color: var(--arch3); }
+    .panel[data-arch="arch4"] .arch-label { color: var(--arch4); }
+    .panel-header .arch-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .panel-messages { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+
+    /* ── Message bubbles ── */
+    .msg { max-width: 90%; padding: 8px 12px; border-radius: var(--radius); font-size: 13px; line-height: 1.5; word-break: break-word; }
+    .msg-user { background: var(--navy); color: #fff; align-self: flex-end; border-bottom-right-radius: 2px; }
+    .msg-bot  { background: var(--bg); color: var(--text); align-self: flex-start; border-bottom-left-radius: 2px; }
+    .msg-bot.streaming { border-bottom: 2px solid var(--hd-orange); }
+
+    /* markdown inside bot messages */
+    .msg-bot p  { margin: 3px 0; }
+    .msg-bot ul, .msg-bot ol { margin: 4px 0; padding-left: 18px; }
+    .msg-bot li { margin: 2px 0; }
+    .msg-bot strong { font-weight: bold; }
+    .msg-bot em { font-style: italic; }
+    .msg-bot a  { color: var(--hd-orange); text-decoration: underline; }
+    .msg-bot code { background: rgba(0,0,0,.07); border-radius: 3px; padding: 1px 4px; font-size: 12px; }
+    .msg-bot pre  { background: rgba(0,0,0,.07); border-radius: 4px; padding: 8px; overflow-x: auto; font-size: 12px; }
+    .msg-bot table { border-collapse: collapse; font-size: 12px; }
+    .msg-bot th, .msg-bot td { border: 1px solid var(--border); padding: 4px 8px; }
+    .msg-bot th { background: var(--bg); font-weight: bold; }
+
+    /* ── Status bar ── */
+    .panel-status {
+      padding: 6px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .badge { padding: 2px 8px; border-radius: 10px; font-weight: bold; font-size: 11px; }
+    .badge-done  { background: #D1FAE5; color: #065F46; }
+    .badge-error { background: #FEE2E2; color: #991B1B; }
+
+    /* streaming dots */
+    @keyframes dot { 0%,60%,100%{opacity:.2} 30%{opacity:1} }
+    .dots span { display:inline-block; animation: dot 1.2s infinite; color: var(--hd-orange); font-size:14px; }
+    .dots .d2 { animation-delay:.2s; }
+    .dots .d3 { animation-delay:.4s; }
+
+    /* thinking indicator (shown mid-response when tool call is running) */
+    @keyframes dotPulse { 0%,60%,100%{opacity:.2} 30%{opacity:1} }
+    .thinking-indicator { display:inline-block; margin-left:4px; vertical-align:middle; }
+    .thinking-indicator span { display:inline-block; animation:dotPulse 1.2s infinite ease-in-out; color:#888; font-size:.85em; margin:0 1px; }
+    .thinking-indicator .t2 { animation-delay:.2s; }
+    .thinking-indicator .t3 { animation-delay:.4s; }
+  </style>
+</head>
+<body>
+
+<header>
+  <!-- HD hex logo -->
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 52" height="36px" width="32px" fill="none">
+    <path fill="#FA6304" d="M22.5 0L0 13.0007V38.9993L22.5 52L45 38.9993V13.0007L22.5 0ZM11.7476 17.0461L24.8736 12.2062L35.6259 21.1615L33.2524 34.9567L20.1264 39.7966L9.37407 30.8441L11.7476 17.0489V17.0461Z"/>
+  </svg>
+  <div>
+    <h1>Multi-Arch Comparison</h1>
+    <p>Send one query to all 4 architectures simultaneously</p>
+  </div>
+  <div class="header-right">
+    <button class="btn-new" id="btn-new">New Conversation</button>
+  </div>
+</header>
+
+<div class="query-bar">
+  <textarea id="query" rows="2" placeholder="Type a question… (Enter to send, Shift+Enter for newline)"></textarea>
+  <button class="btn-ask" id="btn-ask">Ask All 4</button>
+</div>
+
+<div class="panels">
+  <div class="panel" data-arch="arch1">
+    <div class="panel-header">
+      <div class="arch-label">Arch 1 — Planner + Tool</div>
+      <div class="arch-desc">New planner LLM · all tools merged · presale as stub tool</div>
+    </div>
+    <div class="panel-messages" id="msgs-arch1"></div>
+    <div class="panel-status" id="status-arch1"></div>
+  </div>
+
+  <div class="panel" data-arch="arch2">
+    <div class="panel-header">
+      <div class="arch-label">Arch 2 — Postsale Entry + Tool</div>
+      <div class="arch-desc">Postsale agent as root · presale as stub tool · no new agent</div>
+    </div>
+    <div class="panel-messages" id="msgs-arch2"></div>
+    <div class="panel-status" id="status-arch2"></div>
+  </div>
+
+  <div class="panel" data-arch="arch3">
+    <div class="panel-header">
+      <div class="arch-label">Arch 3 — A2A Planner Router</div>
+      <div class="arch-desc">Silent router · delegates to presale or postsale via A2A</div>
+    </div>
+    <div class="panel-messages" id="msgs-arch3"></div>
+    <div class="panel-status" id="status-arch3"></div>
+  </div>
+
+  <div class="panel" data-arch="arch4">
+    <div class="panel-header">
+      <div class="arch-label">Arch 4 — A2A Postsale Entry</div>
+      <div class="arch-desc">Postsale as root · transfers to presale A2A only when needed</div>
+    </div>
+    <div class="panel-messages" id="msgs-arch4"></div>
+    <div class="panel-status" id="status-arch4"></div>
+  </div>
+</div>
+
+<script>
+const ARCHES = ['arch1', 'arch2', 'arch3', 'arch4'];
+const API = '';   // same origin
+
+let userId = 'user-' + Math.random().toString(36).slice(2, 8);
+let sessionId = null;
+
+// ── DOM helpers ────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+function setStatus(arch, html) {
+  $(`status-${arch}`).innerHTML = html;
+}
+
+function scrollBottom(arch) {
+  const el = $(`msgs-${arch}`);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ── Markdown + link formatter (ported from chatbot.js) ─────────────────────
+function formatBotResponse(text) {
+  if (!text) return '';
+  let html = marked.parse(text);
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+
+  // Wrap tables in scrollable container (same as chatbot.js)
+  tmp.querySelectorAll('table').forEach(table => {
+    const s = (el, css) => el.setAttribute('style',
+      css.split(';').map(p => p.trim()).filter(Boolean)
+         .map(p => p + ' !important').join('; '));
+    s(table, 'border-collapse:collapse;font-size:13px;width:auto;min-width:0;max-width:100%;table-layout:auto;display:table;border-spacing:0');
+    const numCols = table.querySelector('tr')?.children.length || 0;
+    const cg = table.querySelector('colgroup');
+    if (cg) cg.remove();
+    if (numCols) {
+      const colgroup = document.createElement('colgroup');
+      for (let i = 0; i < numCols; i++) {
+        const col = document.createElement('col');
+        s(col, 'width:auto;min-width:0;max-width:none');
+        colgroup.appendChild(col);
+      }
+      table.insertBefore(colgroup, table.firstChild);
+    }
+    const cellBase = 'border:1px solid #e0e0e0;padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap;width:auto;min-width:0;max-width:none;overflow:visible;box-sizing:border-box';
+    table.querySelectorAll('th,td').forEach(c => s(c, cellBase));
+    table.querySelectorAll('th').forEach(th => s(th, cellBase + ';background-color:#f5f5f5;font-weight:bold'));
+    const wrapper = document.createElement('div');
+    s(wrapper, 'overflow-x:auto;display:inline-block;width:auto;max-width:100%;margin:8px 0');
+    table.parentNode.insertBefore(wrapper, table);
+    wrapper.appendChild(table);
+  });
+
+  // Force links to open in new tab, block unsafe schemes
+  tmp.querySelectorAll('a').forEach(a => {
+    const href = a.getAttribute('href') || '';
+    if (!/^(https?:|mailto:|tel:)/i.test(href)) {
+      a.removeAttribute('href');
+      return;
+    }
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+  });
+
+  return tmp.innerHTML;
+}
+
+// ── Session ────────────────────────────────────────────────────────────────
+async function ensureSession() {
+  if (sessionId) return;
+  const res = await fetch(`${API}/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId }),
+  });
+  const data = await res.json();
+  sessionId = data.session_id;
+}
+
+// ── Stream one arch (ported SSE frame logic from chatbot.js) ───────────────
+async function streamArch(arch, msg) {
+  // User bubble
+  const userEl = document.createElement('div');
+  userEl.className = 'msg msg-user';
+  userEl.textContent = msg;
+  $(`msgs-${arch}`).appendChild(userEl);
+  scrollBottom(arch);
+
+  // Bot bubble (starts with loading dots)
+  const botEl = document.createElement('div');
+  botEl.className = 'msg msg-bot streaming';
+  botEl.innerHTML = '<span class="dots"><span>●</span><span class="d2">●</span><span class="d3">●</span></span>';
+  $(`msgs-${arch}`).appendChild(botEl);
+  scrollBottom(arch);
+
+  setStatus(arch, `<span class="dots"><span>●</span><span class="d2">●</span><span class="d3">●</span></span> thinking…`);
+
+  const start = Date.now();
+  let finalText = '';
+  let postToolCall = false;
+
+  try {
+    const res = await fetch(`${API}/chat/${arch}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, user_id: userId, content: msg }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    // Process one SSE frame (same approach as chatbot.js)
+    const processFrame = async (frame) => {
+      const lines = frame.split(/\r?\n/);
+      let eventName = 'message';
+      const dataLines = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) eventName = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      const raw = dataLines.join('\n');
+      let payload = {};
+      if (raw) { try { payload = JSON.parse(raw); } catch { payload = { text: raw }; } }
+
+      if (eventName === 'chunk' && payload.text) {
+        if (postToolCall) { finalText = ''; postToolCall = false; }
+        finalText += payload.text;
+        // Mask incomplete markdown link at stream end (same as chatbot.js)
+        const renderText = finalText.replace(/\[([^\]\n]*)\]\([^)]*$/, '$1');
+        botEl.innerHTML = formatBotResponse(renderText);
+        scrollBottom(arch);
+        // Yield to browser for repaint (same as chatbot.js)
+        await new Promise(r => requestAnimationFrame(r));
+
+      } else if (eventName === 'progress') {
+        postToolCall = true;
+        if (finalText) {
+          botEl.innerHTML = formatBotResponse(finalText) +
+            '<span class="thinking-indicator"><span>●</span><span class="t2">●</span><span class="t3">●</span></span>';
+          scrollBottom(arch);
+        }
+
+      } else if (eventName === 'done') {
+        botEl.classList.remove('streaming');
+        if (finalText) botEl.innerHTML = formatBotResponse(finalText);
+        const ms = Date.now() - start;
+        setStatus(arch, `<span class="badge badge-done">✓ ${payload.latency_ms ?? ms} ms</span>`);
+
+      } else if (eventName === 'error') {
+        botEl.classList.remove('streaming');
+        botEl.textContent = `⚠ ${payload.error || 'Error'}`;
+        botEl.style.color = '#DC2626';
+        setStatus(arch, `<span class="badge badge-error">error</span>`);
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep = buffer.indexOf('\n\n');
+      while (sep !== -1) {
+        const frame = buffer.slice(0, sep).trim();
+        buffer = buffer.slice(sep + 2);
+        if (frame) await processFrame(frame);
+        sep = buffer.indexOf('\n\n');
+      }
+    }
+    // Flush any remaining buffer
+    buffer += decoder.decode();
+    if (buffer.trim()) await processFrame(buffer.trim());
+
+    // Ensure final render is clean even if `done` event was missing
+    if (finalText) { botEl.classList.remove('streaming'); botEl.innerHTML = formatBotResponse(finalText); }
+
+  } catch (err) {
+    botEl.classList.remove('streaming');
+    botEl.textContent = `⚠ ${err.message}`;
+    botEl.style.color = '#DC2626';
+    setStatus(arch, `<span class="badge badge-error">error</span>`);
+  }
+}
+
+// ── Submit ─────────────────────────────────────────────────────────────────
+async function submit() {
+  const msg = $('query').value.trim();
+  if (!msg) return;
+  $('btn-ask').disabled = true;
+  $('query').value = '';
+  try {
+    await ensureSession();
+    await Promise.all(ARCHES.map(arch => streamArch(arch, msg)));
+  } finally {
+    $('btn-ask').disabled = false;
+    $('query').focus();
+  }
+}
+
+// ── New conversation ────────────────────────────────────────────────────────
+function newConversation() {
+  sessionId = null;
+  ARCHES.forEach(arch => {
+    $(`msgs-${arch}`).innerHTML = '';
+    setStatus(arch, '');
+  });
+  $('query').focus();
+}
+
+// ── Event listeners ────────────────────────────────────────────────────────
+$('btn-ask').addEventListener('click', submit);
+$('btn-new').addEventListener('click', newConversation);
+$('query').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+});
+</script>
+</body>
+</html>
