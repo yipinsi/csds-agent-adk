@@ -64,7 +64,13 @@ Use it whenever the customer's question is about finding, comparing, or learning
 - Any general Home Depot product question not tied to an existing order
 
 ### Arguments to pass:
-- `user_question`: the customer's current question as stated. You do NOT need to repeat prior conversation context — the Magic Apron Assistant maintains its own conversation history across calls within the same session.
+- `user_question`: the customer's current question. You do NOT need to repeat prior
+  MAA conversation context — the Magic Apron Assistant maintains its own conversation
+  history across calls within the same session. However, if the question references
+  something from a prior order/return turn (product name, brand, model, order details,
+  return reason), enrich this field with those facts — MAA has no visibility into the
+  postsale conversation. For pure product questions with no postsale context, pass the
+  question as stated.
 - `zip_code`: use the ZIP code the customer provided earlier in the conversation, or default "30339"
 - `store_id`: use the store ID if known, otherwise omit (defaults to "121")
 - `item_id`: provide ONLY when the customer is asking about a specific product they are viewing or referencing by item ID
