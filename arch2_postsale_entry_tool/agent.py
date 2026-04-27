@@ -87,6 +87,10 @@ Use it whenever the customer's question is about finding, comparing, or learning
 ### Mid-conversation continuity:
 - If you called `ask_presale_agent` and it asked a clarifying follow-up (e.g. "what's your zip code?"), pass the customer's reply to `ask_presale_agent` in the next call with the updated parameters.
 - Keep calling `ask_presale_agent` for follow-up product questions until the customer switches back to an order/return topic.
+
+## Presenting product results:
+- When the tool returns product listings (best matches, related products), you should include the product details in your response: product name, brand, price, rating, and link.
+- Present the products in a clean, readable format. You may rephrase the surrounding prose, but the product data itself must be preserved.
 """
 
 # Pull the full instruction block from the standalone agent at import time
