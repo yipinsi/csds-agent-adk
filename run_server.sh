@@ -14,6 +14,20 @@ if [[ ! -x "$UVICORN" ]]; then
   exit 1
 fi
 
+# ── GCP auth check ─────────────────────────────────────────────────────────
+echo "▶ Checking GCP authentication..."
+if ! "$PYTHON" -c "
+import google.auth
+import google.auth.transport.requests
+creds, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform'])
+creds.refresh(google.auth.transport.requests.Request())
+print('  ✓ Authenticated as', getattr(creds, 'service_account_email', None) or 'ADC user')
+" 2>/dev/null; then
+  echo "  ⚠ GCP credentials expired or missing. Re-authenticating..."
+  gcloud auth application-default login --quiet
+  echo "  ✓ Re-authenticated."
+fi
+
 # ── Ports ──────────────────────────────────────────────────────────────────
 POSTSALE_A2A_PORT="${POSTSALE_A2A_PORT:-8081}"       # arch3 postsale sub-agent
 PRESALE_A2A_PORT="${PRESALE_A2A_PORT:-8082}"          # arch3 presale sub-agent
