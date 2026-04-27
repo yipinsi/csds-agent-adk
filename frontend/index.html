@@ -197,9 +197,12 @@
       gap: 6px;
       flex-shrink: 0;
     }
-    .badge { padding: 2px 8px; border-radius: 10px; font-weight: bold; font-size: 11px; }
-    .badge-done  { background: #D1FAE5; color: #065F46; }
-    .badge-error { background: #FEE2E2; color: #991B1B; }
+    .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+    .badge-done    { background: #D1FAE5; color: #065F46; }
+    .badge-ttft    { background: #DBEAFE; color: #1E40AF; }
+    .badge-turn    { background: #E0E7FF; color: #3730A3; }
+    .badge-session { background: #F3F4F6; color: #374151; }
+    .badge-error   { background: #FEE2E2; color: #991B1B; }
 
     /* streaming dots */
     @keyframes dot { 0%,60%,100%{opacity:.2} 30%{opacity:1} }
@@ -408,6 +411,7 @@ async function streamArch(arch, msg) {
 
   const start = Date.now();
   let finalText = '';
+  let ttft = null;
   let postToolCall = false;
 
   try {
@@ -436,6 +440,7 @@ async function streamArch(arch, msg) {
       if (raw) { try { payload = JSON.parse(raw); } catch { payload = { text: raw }; } }
 
       if (eventName === 'chunk' && payload.text) {
+        if (ttft === null) ttft = Date.now() - start;
         if (postToolCall) { finalText = ''; postToolCall = false; }
         finalText += payload.text;
         // Mask incomplete markdown link at stream end (same as chatbot.js)
@@ -458,7 +463,8 @@ async function streamArch(arch, msg) {
         if (finalText) botEl.innerHTML = formatBotResponse(finalText);
         const ms = payload.latency_ms ?? (Date.now() - start);
         totalTime[arch] += ms;
-        setStatus(arch, `<span class="badge badge-done">✓ ${ms} ms</span> <span style="font-size:11px;color:var(--muted)">· total ${(totalTime[arch]/1000).toFixed(1)}s</span>`);
+        const ttftBadge = ttft !== null ? `<span class="badge badge-ttft">TTFT ${ttft} ms</span>` : '';
+        setStatus(arch, `<span class="badge badge-done">✓</span>${ttftBadge}<span class="badge badge-turn">Turn ${ms} ms</span><span class="badge badge-session">Session ${(totalTime[arch]/1000).toFixed(1)}s</span>`);
 
       } else if (eventName === 'error') {
         botEl.classList.remove('streaming');
