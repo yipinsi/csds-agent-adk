@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multi-Arch Comparison</title>
+  <title>Multi-Agent Architecture Workbench</title>
   <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
   <script>
     // Configure marked once it loads (same settings as chatbot.js)
@@ -223,8 +223,8 @@
     <path fill="#FA6304" d="M22.5 0L0 13.0007V38.9993L22.5 52L45 38.9993V13.0007L22.5 0ZM11.7476 17.0461L24.8736 12.2062L35.6259 21.1615L33.2524 34.9567L20.1264 39.7966L9.37407 30.8441L11.7476 17.0489V17.0461Z"/>
   </svg>
   <div>
-    <h1>Multi-Arch Comparison</h1>
-    <p>Send one query to all 4 architectures simultaneously</p>
+    <h1>Multi-Agent Architecture Workbench</h1>
+    <p>Compare how different agent topologies handle the same customer query — evaluate quality, latency, and routing accuracy side by side</p>
   </div>
   <div class="header-right">
     <button class="btn-new" id="btn-new">New Conversation</button>
@@ -246,8 +246,8 @@
 <div class="panels">
   <div class="panel" data-arch="arch1">
     <div class="panel-header">
-      <div class="arch-label">Arch 1 — Planner + Tool</div>
-      <div class="arch-desc">New planner LLM · all tools merged · presale as stub tool</div>
+      <div class="arch-label">Arch 1 — Agent as Tool — Planner Router</div>
+      <div class="arch-desc">Planner routes to both deployed agents via API tool calls</div>
     </div>
     <div class="panel-messages" id="msgs-arch1"></div>
     <div class="panel-input"><input id="input-arch1" placeholder="Message Arch 1…" /><button id="send-arch1">Send</button></div>
@@ -256,8 +256,8 @@
 
   <div class="panel" data-arch="arch2">
     <div class="panel-header">
-      <div class="arch-label">Arch 2 — Postsale Entry + Tool</div>
-      <div class="arch-desc">Postsale agent as root · presale as stub tool · no new agent</div>
+      <div class="arch-label">Arch 2 — Agent as Tool — Postsale Root</div>
+      <div class="arch-desc">Postsale agent with presale added as an API tool call</div>
     </div>
     <div class="panel-messages" id="msgs-arch2"></div>
     <div class="panel-input"><input id="input-arch2" placeholder="Message Arch 2…" /><button id="send-arch2">Send</button></div>
@@ -266,8 +266,8 @@
 
   <div class="panel" data-arch="arch3">
     <div class="panel-header">
-      <div class="arch-label">Arch 3 — A2A Planner Router</div>
-      <div class="arch-desc">Silent router · delegates to presale or postsale via A2A</div>
+      <div class="arch-label">Arch 3 — A2A — Planner Router</div>
+      <div class="arch-desc">Silent router delegates to presale or postsale via A2A</div>
     </div>
     <div class="panel-messages" id="msgs-arch3"></div>
     <div class="panel-input"><input id="input-arch3" placeholder="Message Arch 3…" /><button id="send-arch3">Send</button></div>
@@ -276,8 +276,8 @@
 
   <div class="panel" data-arch="arch4">
     <div class="panel-header">
-      <div class="arch-label">Arch 4 — A2A Postsale Entry</div>
-      <div class="arch-desc">Postsale as root · transfers to presale A2A only when needed</div>
+      <div class="arch-label">Arch 4 — A2A — Postsale Root</div>
+      <div class="arch-desc">Postsale as root, transfers to presale via A2A</div>
     </div>
     <div class="panel-messages" id="msgs-arch4"></div>
     <div class="panel-input"><input id="input-arch4" placeholder="Message Arch 4…" /><button id="send-arch4">Send</button></div>
