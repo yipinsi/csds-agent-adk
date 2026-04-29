@@ -6,15 +6,19 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-UVICORN="$SCRIPT_DIR/.venv/bin/uvicorn"
-PYTHON="$SCRIPT_DIR/.venv/bin/python"
-
-if [[ ! -x "$UVICORN" ]]; then
-  echo "❌ .venv not found. Run: python -m venv .venv && pip install -r requirements.txt"
+# ── Detect environment: Docker (system Python) vs local (.venv) ───────────
+if [[ -x "$SCRIPT_DIR/.venv/bin/uvicorn" ]]; then
+  UVICORN="$SCRIPT_DIR/.venv/bin/uvicorn"
+  PYTHON="$SCRIPT_DIR/.venv/bin/python"
+elif command -v uvicorn &>/dev/null; then
+  UVICORN="uvicorn"
+  PYTHON="python"
+else
+  echo "❌ uvicorn not found. Run: python -m venv .venv && pip install -r requirements.txt"
   exit 1
 fi
 
-# ── GCP auth check ─────────────────────────────────────────────────────────
+# ── GCP auth check (skipped in Docker / Cloud Run where ADC is automatic) ─
 echo "▶ Checking GCP authentication..."
 if ! "$PYTHON" -c "
 import google.auth
@@ -23,9 +27,15 @@ creds, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-pl
 creds.refresh(google.auth.transport.requests.Request())
 print('  ✓ Authenticated as', getattr(creds, 'service_account_email', None) or 'ADC user')
 " 2>/dev/null; then
-  echo "  ⚠ GCP credentials expired or missing. Re-authenticating..."
-  gcloud auth application-default login --quiet
-  echo "  ✓ Re-authenticated."
+  if command -v gcloud &>/dev/null && [[ -z "${K_SERVICE:-}" ]]; then
+    # Local dev: attempt interactive login (only works with a browser)
+    echo "  ⚠ GCP credentials expired or missing. Re-authenticating..."
+    gcloud auth application-default login --quiet
+    echo "  ✓ Re-authenticated."
+  else
+    # Docker / Cloud Run: no browser, rely on ADC service account
+    echo "  ⚠ GCP credentials not found. On Cloud Run this is expected at startup — ADC will be used."
+  fi
 fi
 
 # ── Ports ──────────────────────────────────────────────────────────────────
