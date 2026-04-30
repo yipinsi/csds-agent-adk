@@ -26,6 +26,7 @@ _CES_PROJECT = os.environ["CES_PROJECT"]
 _CES_LOCATION = os.environ["CES_LOCATION"]
 _CES_APP_ID = os.environ["CES_APP_ID"]
 _CES_DEPLOYMENT_ID = os.environ["CES_DEPLOYMENT_ID"]
+_CES_VERSION_ID = os.environ.get("CES_VERSION_ID", "")
 _CES_TIMEOUT = float(os.environ.get("CES_TIMEOUT_SECONDS", "30"))
 
 _CES_BASE = f"projects/{_CES_PROJECT}/locations/{_CES_LOCATION}/apps/{_CES_APP_ID}"
@@ -84,13 +85,20 @@ async def ask_postsale_agent(
 
     session_resource = f"{_CES_BASE}/sessions/{sid}"
     deployment_resource = f"{_CES_BASE}/deployments/{_CES_DEPLOYMENT_ID}"
+    version_resource = (
+        f"{_CES_BASE}/versions/{_CES_VERSION_ID}" if _CES_VERSION_ID else ""
+    )
     url = f"{_CES_API_BASE}/sessions/{sid}:runSession"
 
+    config = {
+        "session": session_resource,
+        "deployment": deployment_resource,
+    }
+    if version_resource:
+        config["version"] = version_resource
+
     payload = {
-        "config": {
-            "session": session_resource,
-            "deployment": deployment_resource,
-        },
+        "config": config,
         "inputs": [{"text": user_message}],
     }
 

@@ -44,4 +44,5 @@ CES_PROJECT=<ces-gcp-project>
 CES_LOCATION=us
 CES_APP_ID=<ces-app-uuid>
 CES_DEPLOYMENT_ID=<ces-deployment-uuid>
+CES_VERSION_ID=<ces-version-uuid>
 CES_TIMEOUT_SECONDS=30
