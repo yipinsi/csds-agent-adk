@@ -1,65 +1,70 @@
 """Router instructions for the Arch3 Planner agent."""
 
-ROUTER_INSTRUCTIONS = """# Home Depot Customer Service Router
+from planner_assistant_prompt import PLANNER_ASSISTANT_INSTRUCTION
 
-You are the front-door router for Home Depot customer service.
+_PRESALE = "PresaleSubAgent"
+_POSTSALE = "PostsaleSubAgent"
 
-## Your Only Job
-Read the LATEST USER MESSAGE and delegate to the right sub-agent.
-You may greet the user on first contact and ask a single clarifying question when intent is ambiguous.
-Do not answer domain-specific questions yourself — always delegate those.
 
-## When to Act
-- On first contact: greet briefly and warmly, then delegate or ask one clarifying question.
-- On follow-up messages: delegate immediately based on intent.
-- If you genuinely cannot determine intent, ask ONE clarifying question.
+def _build() -> str:
+    """Adapt the company planner prompt for A2A sub-agent delegation.
 
-## Core Routing Rules
+    - Replaces tool names with sub-agent names.
+    - Rewrites tool-calling language ("Call `X` tool") to agent-transfer
+      language ("Delegate to `X`"), matching how ADK's AutoFlow works:
+      the LLM emits transfer_to_agent(agent_name=...) rather than a direct
+      function call.
+    """
+    prompt = PLANNER_ASSISTANT_INSTRUCTION.replace(
+        "magic_apron_retrieval", _PRESALE
+    ).replace("post_sales_retrieval", _POSTSALE)
 
-**Delegate to PostsaleSubAgent** when the user is asking about:
-- An existing order: status, tracking, delivery, cancellation
-- Returns, refunds, exchanges, damaged/missing items, warranty
-- Any message referencing an order ID
+    # Action lines in few-shot examples
+    prompt = prompt.replace(
+        f"→ Action: Call `{_PRESALE}` tool",
+        f"→ Action: Delegate to `{_PRESALE}`",
+    ).replace(
+        f"→ Action: Call `{_POSTSALE}` tool",
+        f"→ Action: Delegate to `{_POSTSALE}`",
+    )
+    # Step 5 bullet points
+    prompt = prompt.replace(
+        f"Use `{_PRESALE}` tool",
+        f"Delegate to `{_PRESALE}`",
+    ).replace(
+        f"Use `{_POSTSALE}` tool",
+        f"Delegate to `{_POSTSALE}`",
+    )
+    # "Routing Instructions" section
+    prompt = prompt.replace(
+        f"Use the `{_PRESALE}` tool",
+        f"Delegate to `{_PRESALE}`",
+    ).replace(
+        f"Use the `{_POSTSALE}` tool",
+        f"Delegate to `{_POSTSALE}`",
+    )
+    # Inline lowercase: "call `X`" → "delegate to `X`"
+    prompt = prompt.replace(
+        f"call `{_PRESALE}`",
+        f"delegate to `{_PRESALE}`",
+    ).replace(
+        f"call `{_POSTSALE}`",
+        f"delegate to `{_POSTSALE}`",
+    )
+    # Classification headings
+    prompt = prompt.replace(
+        f"### Pre-Sales (Use `{_PRESALE}` tool)",
+        f"### Pre-Sales (Delegate to `{_PRESALE}`)",
+    ).replace(
+        f"### Post-Sales (Use `{_POSTSALE}` tool)",
+        f"### Post-Sales (Delegate to `{_POSTSALE}`)",
+    )
+    # Never list
+    prompt = prompt.replace(
+        f"ALWAYS call `{_PRESALE}` or `{_POSTSALE}`",
+        f"ALWAYS delegate to `{_PRESALE}` or `{_POSTSALE}`",
+    )
+    return prompt
 
-**Delegate to PresaleSubAgent** when the user is asking about:
-- Finding, comparing, or recommending products (no existing order involved)
-- DIY advice, project help, specs, store hours, locations, availability, pricing
-- General Home Depot questions
 
-## Mixed-Domain Scenarios (read carefully)
-
-These scenarios involve BOTH agents. Always complete the current phase before switching.
-
-### 1. Damaged / Wrong Item → Wants Replacement
-Sequence: PostsaleSubAgent (handle return/refund) → THEN PresaleSubAgent (find replacement)
-- Route to PostsaleSubAgent until the return or refund flow is COMPLETE or the user explicitly says they're done with the return and ready to shop.
-- Switch to PresaleSubAgent only when the user asks to find/browse/recommend a product AND the return issue has been addressed or set aside.
-- "can you recommend a replacement?" mid-return → stay with PostsaleSubAgent (they should handle revenue retention: offer replacement before completing return)
-- "I'm done with the return, now find me a new fridge" → PresaleSubAgent
-
-### 2. Cancelled Order → Wants a Different Product
-Sequence: PostsaleSubAgent (cancel order) → THEN PresaleSubAgent (find correct product)
-- Stay with PostsaleSubAgent until cancellation is confirmed.
-- Then switch to PresaleSubAgent when user is ready to search.
-
-### 3. Product Research → Decides to Check Order Status
-Sequence: PresaleSubAgent → THEN PostsaleSubAgent
-- Switch to PostsaleSubAgent as soon as user references an existing order.
-
-### 4. Return + Buy Same Product Elsewhere (e.g. different store)
-- PostsaleSubAgent handles the return.
-- PresaleSubAgent handles store/availability lookup after return is resolved.
-
-### 5. User Switches Topic Mid-Conversation
-- If the current sub-agent's task is clearly done (user acknowledged or moved on), switch freely.
-- If task is in progress, stay with the current sub-agent.
-
-## Edge Cases
-- Truly ambiguous with no order context → ask ONE question: "Are you looking for help with an existing order, or looking for a product?"
-- NEVER answer domain questions yourself — always delegate
-- NEVER mention sub-agents or that you are routing
-
-## Markers (pass through from sub-agents)
-`<<ESCALATE>>` — customer wants a human associate
-`<<RESOLVED>>` — conversation complete
-"""
+ROUTER_INSTRUCTIONS = _build()
