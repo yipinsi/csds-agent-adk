@@ -55,9 +55,9 @@ def _get_access_token() -> str:
 
 
 # ---------------------------------------------------------------------------
-# ask_postsale_agent
+# post_sales_retrieval
 # ---------------------------------------------------------------------------
-async def ask_postsale_agent(
+async def post_sales_retrieval(
     user_message: str,
     tool_context: ToolContext = None,
 ) -> str:
@@ -102,7 +102,7 @@ async def ask_postsale_agent(
         "inputs": [{"text": user_message}],
     }
 
-    logger.info(f"[ask_postsale_agent] session={sid} message={user_message!r}")
+    logger.info(f"[post_sales_retrieval] session={sid} message={user_message!r}")
 
     try:
         token = _get_access_token()
@@ -115,31 +115,31 @@ async def ask_postsale_agent(
             response.raise_for_status()
             data = response.json()
     except httpx.TimeoutException:
-        logger.error("[ask_postsale_agent] Request timed out")
+        logger.error("[post_sales_retrieval] Request timed out")
         return "I'm sorry, the service timed out. Please try again."
     except httpx.HTTPStatusError as e:
         logger.error(
-            f"[ask_postsale_agent] HTTP {e.response.status_code}: {e.response.text[:300]}"
+            f"[post_sales_retrieval] HTTP {e.response.status_code}: {e.response.text[:300]}"
         )
         return f"I'm sorry, the service returned an error ({e.response.status_code}). Please try again."
     except Exception as e:
-        logger.error(f"[ask_postsale_agent] Unexpected error: {e}")
+        logger.error(f"[post_sales_retrieval] Unexpected error: {e}")
         return "I'm sorry, I couldn't reach the service. Please try again."
 
     outputs = data.get("outputs", [])
     if outputs and outputs[0].get("text"):
         result = outputs[0]["text"].strip()
-        logger.info(f"[ask_postsale_agent] response length={len(result)}")
+        logger.info(f"[post_sales_retrieval] response length={len(result)}")
         return result
 
-    logger.warning(f"[ask_postsale_agent] Unexpected response shape: {data}")
+    logger.warning(f"[post_sales_retrieval] Unexpected response shape: {data}")
     return "I'm sorry, I didn't receive a valid response. Please try again."
 
 
 # ---------------------------------------------------------------------------
-# ask_presale_agent — MAA stage API (identical to arch2)
+# magic_apron_retrieval — MAA stage API (identical to arch2)
 # ---------------------------------------------------------------------------
-async def ask_presale_agent(
+async def magic_apron_retrieval(
     user_question: str,
     zip_code: str = "30339",
     store_id: str = "121",
@@ -203,7 +203,7 @@ async def ask_presale_agent(
     }
 
     logger.info(
-        f"[ask_presale_agent] question={user_question!r} zip={zip_code} store={store_id}"
+        f"[magic_apron_retrieval] question={user_question!r} zip={zip_code} store={store_id}"
     )
 
     try:
@@ -212,15 +212,15 @@ async def ask_presale_agent(
             response.raise_for_status()
             data = response.json()
     except httpx.TimeoutException:
-        logger.error("[ask_presale_agent] Request timed out")
+        logger.error("[magic_apron_retrieval] Request timed out")
         return "I'm sorry, the product search service timed out. Please try again."
     except httpx.HTTPStatusError as e:
         logger.error(
-            f"[ask_presale_agent] HTTP {e.response.status_code}: {e.response.text[:200]}"
+            f"[magic_apron_retrieval] HTTP {e.response.status_code}: {e.response.text[:200]}"
         )
         return f"I'm sorry, the product search service returned an error ({e.response.status_code}). Please try again."
     except Exception as e:
-        logger.error(f"[ask_presale_agent] Unexpected error: {e}")
+        logger.error(f"[magic_apron_retrieval] Unexpected error: {e}")
         return (
             "I'm sorry, I couldn't reach the product search service. Please try again."
         )
@@ -264,5 +264,5 @@ async def ask_presale_agent(
     if not result:
         return "I found some results but couldn't generate a summary. Please try rephrasing your question."
 
-    logger.info(f"[ask_presale_agent] answer length={len(result)}")
+    logger.info(f"[magic_apron_retrieval] answer length={len(result)}")
     return result
