@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: 8be1e33c-ccfa-4291-813d-ba3112fad0cc
+
+localResources:
+  specs:
+    - ../agent_adapter/query_agent_api_spec.yaml
