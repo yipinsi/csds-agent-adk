@@ -90,7 +90,7 @@ jobs:
           exit 1
 
       - name: Import Vault Secrets
-        uses: hashicorp/vault-action@v3.0.0
+        uses: hashicorp/vault-action@v3.4.0
         with:
             url: https://read.vault-llc.homedepot.com/
             namespace: merch-it/llc-merch-it-p1
