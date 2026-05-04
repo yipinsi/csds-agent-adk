@@ -33,7 +33,7 @@ jobs:
       id-token: 'write'
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         
       - id: 'auth'
         name: 'Authenticate to Google Cloud'
@@ -66,7 +66,7 @@ jobs:
     needs: [ test ]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
