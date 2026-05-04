@@ -114,5 +114,7 @@ root_agent = Agent(
     model="gemini-2.5-flash",
     description=description,
     instruction=instruction,
-    tools=[get_order_info_tool, get_return_resolution_verify_auth_tool, create_return_tool],
+    tools=[get_order_info_tool, 
+           get_return_resolution_verify_auth_tool, 
+           create_return_tool],
 )
